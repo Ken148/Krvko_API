@@ -1,0 +1,25 @@
+$kind: http-request
+description: ""
+url: "{{baseUrl}}/api/auth/registracija"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "email": "ni-email",
+      "geslo": "123",
+      "ime": "",
+      "priimek": "Novak",
+      "telefon": "abc",
+      "krvnaSkupina": "C+"
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("Status 400 Bad Request", function () {
+          pm.response.to.have.status(400);
+      });
+    language: text/javascript
+order: 3000

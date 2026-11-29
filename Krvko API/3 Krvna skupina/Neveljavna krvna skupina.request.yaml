@@ -1,0 +1,20 @@
+$kind: http-request
+description: ""
+url: "{{baseUrl}}/api/krvodajalci/{{krvodajalecId}}/krvna-skupina"
+method: PUT
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "krvnaSkupina": "C+"
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("Status 400 Bad Request", function () {
+          pm.response.to.have.status(400);
+      });
+    language: text/javascript
+order: 3000

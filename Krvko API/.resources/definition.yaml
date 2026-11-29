@@ -1,0 +1,8 @@
+$kind: collection
+description: Funkcionalnosti 1–5. Poganjaj po vrsti (Run collection), ker zahteve uporabljajo id-je iz registracije.
+variables:
+  baseUrl: http://localhost:5044
+  email: ""
+  novEmail: ""
+  uporabnikId: ""
+  krvodajalecId: ""
