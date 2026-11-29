@@ -1,0 +1,35 @@
+$kind: http-request
+description: Ustvari Uporabnika in Krvodajalca. Shrani uporabnikId in krvodajalecId v spremenljivke kolekcije.
+url: "{{baseUrl}}/api/auth/registracija"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "email": "{{email}}",
+      "geslo": "geslo123",
+      "ime": "Ana",
+      "priimek": "Novak",
+      "telefon": "+386 40 123 456",
+      "krvnaSkupina": "A+"
+    }
+scripts:
+  - type: beforeRequest
+    code: |-
+      // Vsakič nov e-naslov, da se kolekcijo lahko poganja večkrat
+      pm.collectionVariables.set("email", "ana" + Date.now() + "@krvko.si");
+    language: text/javascript
+  - type: afterResponse
+    code: |-
+      pm.test("Status 201 Created", function () {
+          pm.response.to.have.status(201);
+      });
+      const d = pm.response.json();
+      pm.test("Vrne vlogo krvodajalec", function () { pm.expect(d.vloga).to.eql("krvodajalec"); });
+      pm.test("Ne vrne gesla", function () { pm.expect(d).to.not.have.property("gesloHash"); });
+      pm.collectionVariables.set("uporabnikId", d.uporabnikId);
+      pm.collectionVariables.set("krvodajalecId", d.krvodajalecId);
+    language: text/javascript
+order: 1000

@@ -1,0 +1,20 @@
+$kind: http-request
+description: ""
+url: "{{baseUrl}}/api/krvodajalci/999999/krvna-skupina"
+method: PUT
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "krvnaSkupina": "A+"
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("Status 404 Not Found", function () {
+          pm.response.to.have.status(404);
+      });
+    language: text/javascript
+order: 4000
