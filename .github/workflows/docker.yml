@@ -11,6 +11,7 @@ env:
   IMAGE_NAME: krvko_api
   API_PROJECT: Krvko_API/Krvko_API.csproj
   TEST_PROJECT: Krvko_API.test/Krvko_API.test.csproj
+  POSTMAN_COLLECTION: Tests/postman/RGIS.postman_collection.json 
 
 jobs:
   test:
@@ -69,6 +70,82 @@ jobs:
           path: |
             TestResults
             CoverageReport
+
+  functional-tests:
+    runs-on: ubuntu-latest
+    needs: test
+    permissions:
+      contents: read
+      checks: write   
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Build Docker image (lokalno, brez pusha)
+        run: docker build -t ${{ env.IMAGE_NAME }}:ci -f ./RGIS_API/Dockerfile .
+
+      - name: Start API container
+        run: >
+          docker run -d --name rgis-api
+          -p ${{ env.API_PORT }}:8080
+          -e ASPNETCORE_ENVIRONMENT=Development
+          ${{ env.IMAGE_NAME }}:ci
+
+      - name: Wait for API
+        run: |
+          for i in $(seq 1 30); do
+            if curl -s -o /dev/null http://localhost:${{ env.API_PORT }}; then
+              echo "API je pripravljen"; exit 0
+            fi
+            echo "Čakam na API ($i/30)..."; sleep 2
+          done
+          echo "API se ni zagnal"; docker logs rgis-api; exit 1
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Install Newman
+        run: npm install -g newman newman-reporter-htmlextra
+
+      - name: Check Postman collection exists
+        run: |
+          if [ ! -f "${{ env.POSTMAN_COLLECTION }}" ]; then
+            echo "::error::Zbirka ${{ env.POSTMAN_COLLECTION }} ne obstaja v repozitoriju"; exit 1
+          fi
+
+      - name: Run Postman functional tests
+        run: >
+          newman run ${{ env.POSTMAN_COLLECTION }}
+          --env-var "baseUrl=http://localhost:${{ env.API_PORT }}"
+          --reporters cli,junit,htmlextra
+          --reporter-junit-export NewmanResults/newman-results.xml
+          --reporter-htmlextra-export NewmanResults/newman-report.html
+
+      - name: API container logs (ob napaki)
+        if: failure()
+        run: docker logs rgis-api
+
+      - name: Functional test report
+        uses: dorny/test-reporter@v2
+        if: always()
+        with:
+          name: Postman funkcionalni testi
+          path: NewmanResults/*.xml
+          reporter: java-junit
+
+      - name: Upload Newman results
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: functional-test-results
+          path: NewmanResults
+
+
+
+
 
   build:
     runs-on: ubuntu-latest
