@@ -362,3 +362,7 @@ MigrationBackup/
 # Fody - auto-generated XML schema
 FodyWeavers.xsd
 /.github/workflows/docker.yml
+
+# Postman – lokalne nastavitve delovnega prostora (ne sodijo v repozitorij)
+/.postman/
+/postman/

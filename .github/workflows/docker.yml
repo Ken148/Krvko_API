@@ -1,5 +1,6 @@
-name: Build and Push Docker Image
+name: CI/CD – testi, Docker slika in deploy v Azure
 
+# Kdaj se cevovod zažene: ob vsakem pushu v main/master
 on:
   push:
     branches:
@@ -11,9 +12,18 @@ env:
   IMAGE_NAME: krvko_api
   API_PROJECT: Krvko_API/Krvko_API.csproj
   TEST_PROJECT: Krvko_API.test/Krvko_API.test.csproj
-  POSTMAN_COLLECTION: Tests/postman/RGIS.postman_collection.json 
+  POSTMAN_COLLECTION: Tests/postman/Krvko_API.postman_collection.json
+  API_PORT: 8080
+  # Geslo za začasno testno bazo, ki obstaja samo med izvajanjem cevovoda (ni skrivnost)
+  CI_DB_PASSWORD: ci_geslo123
 
+# Zaporedje (vrata kakovosti): test → functional-tests → build → deploy
+# Če katerikoli korak pade, se naslednji ne izvedejo in v Azure ne gre nič.
 jobs:
+
+  # ---------------------------------------------------------------
+  # 1) ENOTSKI TESTI (MSTest) – testirajo posamezne razrede ločeno
+  # ---------------------------------------------------------------
   test:
     runs-on: ubuntu-latest
     permissions:
@@ -71,36 +81,70 @@ jobs:
             TestResults
             CoverageReport
 
+  # ---------------------------------------------------------------
+  # 2) FUNKCIONALNI TESTI (Postman/Newman) – testirajo zagnan API od zunaj
+  #    V cevovodu zaženemo začasno MySQL bazo + naš API (oba v Dockerju),
+  #    nato Newman pošlje vse zahtevke iz Postman kolekcije.
+  # ---------------------------------------------------------------
   functional-tests:
     runs-on: ubuntu-latest
     needs: test
     permissions:
       contents: read
-      checks: write   
+      checks: write
 
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
 
-      - name: Build Docker image (lokalno, brez pusha)
-        run: docker build -t ${{ env.IMAGE_NAME }}:ci -f ./RGIS_API/Dockerfile .
+      - name: Check Postman collection exists
+        run: |
+          if [ ! -f "${{ env.POSTMAN_COLLECTION }}" ]; then
+            echo "::error::Zbirka ${{ env.POSTMAN_COLLECTION }} ne obstaja v repozitoriju"; exit 1
+          fi
 
+      # Omrežje, da se API kontejner lahko poveže na MySQL kontejner po imenu "krvko-mysql"
+      - name: Create Docker network
+        run: docker network create krvko-net
+
+      - name: Start MySQL container (začasna testna baza)
+        run: >
+          docker run -d --name krvko-mysql --network krvko-net
+          -e MYSQL_ROOT_PASSWORD=${{ env.CI_DB_PASSWORD }}
+          -e MYSQL_DATABASE=krvko
+          mysql:8.4
+
+      - name: Wait for MySQL
+        run: |
+          for i in $(seq 1 30); do
+            if docker exec krvko-mysql mysqladmin ping -h 127.0.0.1 -uroot -p${{ env.CI_DB_PASSWORD }} --silent; then
+              echo "MySQL je pripravljen"; exit 0
+            fi
+            echo "Čakam na MySQL ($i/30)..."; sleep 3
+          done
+          echo "MySQL se ni zagnal"; docker logs krvko-mysql; exit 1
+
+      - name: Build Docker image (lokalno, brez pusha)
+        run: docker build -t ${{ env.IMAGE_NAME }}:ci -f ./Krvko_API/Dockerfile .
+
+      # Connection string podamo kot okoljsko spremenljivko – ASP.NET jo prebere
+      # kot ConnectionStrings:KrvkoDb. Ob zagonu API sam izvede migracije (ustvari tabele).
       - name: Start API container
         run: >
-          docker run -d --name rgis-api
+          docker run -d --name krvko-api --network krvko-net
           -p ${{ env.API_PORT }}:8080
-          -e ASPNETCORE_ENVIRONMENT=Development
+          -e "ConnectionStrings__KrvkoDb=Server=krvko-mysql;Port=3306;Database=krvko;User=root;Password=${{ env.CI_DB_PASSWORD }};AllowPublicKeyRetrieval=True;"
           ${{ env.IMAGE_NAME }}:ci
 
       - name: Wait for API
         run: |
-          for i in $(seq 1 30); do
-            if curl -s -o /dev/null http://localhost:${{ env.API_PORT }}; then
+          for i in $(seq 1 40); do
+            if curl -sf -o /dev/null http://localhost:${{ env.API_PORT }}/; then
               echo "API je pripravljen"; exit 0
             fi
-            echo "Čakam na API ($i/30)..."; sleep 2
+            echo "Čakam na API ($i/40)..."; sleep 3
           done
-          echo "API se ni zagnal"; docker logs rgis-api; exit 1
+          echo "API se ni zagnal"; docker logs krvko-api; exit 1
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
@@ -109,12 +153,6 @@ jobs:
 
       - name: Install Newman
         run: npm install -g newman newman-reporter-htmlextra
-
-      - name: Check Postman collection exists
-        run: |
-          if [ ! -f "${{ env.POSTMAN_COLLECTION }}" ]; then
-            echo "::error::Zbirka ${{ env.POSTMAN_COLLECTION }} ne obstaja v repozitoriju"; exit 1
-          fi
 
       - name: Run Postman functional tests
         run: >
@@ -126,7 +164,7 @@ jobs:
 
       - name: API container logs (ob napaki)
         if: failure()
-        run: docker logs rgis-api
+        run: docker logs krvko-api
 
       - name: Functional test report
         uses: dorny/test-reporter@v2
@@ -143,13 +181,13 @@ jobs:
           name: functional-test-results
           path: NewmanResults
 
-
-
-
-
+  # ---------------------------------------------------------------
+  # 3) BUILD – zgradi Docker sliko in jo naloži na Docker Hub
+  #    Izvede se SAMO, če so uspeli enotski IN funkcionalni testi.
+  # ---------------------------------------------------------------
   build:
     runs-on: ubuntu-latest
-    needs: test
+    needs: functional-tests
     permissions:
       contents: read
 
@@ -187,6 +225,9 @@ jobs:
             ${{ secrets.DOCKER_USERNAME }}/${{ env.IMAGE_NAME }}:latest
             ${{ secrets.DOCKER_USERNAME }}/${{ env.IMAGE_NAME }}:${{ github.sha }}
 
+  # ---------------------------------------------------------------
+  # 4) DEPLOY – Azure Web App potegne novo sliko z Docker Huba in jo zažene
+  # ---------------------------------------------------------------
   deploy:
     runs-on: ubuntu-latest
     needs: build

@@ -18,14 +18,23 @@ public class Krvodajalec
     [Column("priimek")]
     public string Priimek { get; set; } = string.Empty;
 
-    [Required]
-    [AllowedValues("A+", "A-", "B+", "B-", "AB+", "AB-", "0+", "0-")]
+    // SPREMENJENO: krvna skupina je lahko prazna (null) – krvodajalec je ob registraciji
+    // morda še ne pozna, vnese jo pozneje (#3 Izbira/vnos krvne skupine)
     [Column("krvna_skupina", TypeName = "enum('A+','A-','B+','B-','AB+','AB-','0+','0-')")]
-    public string KrvnaSkupina { get; set; } = string.Empty;
+    public string? KrvnaSkupina { get; set; }
 
     [Required, MaxLength(20)]
     [Column("telefon")]
     public string Telefon { get; set; } = string.Empty;
+
+    // NOVO: spol in datum rojstva rabimo za pogoje darovanja (#15) in timer (#25):
+    // moški lahko darujejo na 3 mesece, ženske na 4 mesece, starost 18–65 let
+    [Required]
+    [Column("spol", TypeName = "enum('M','Z')")]
+    public string Spol { get; set; } = string.Empty;
+
+    [Column("datum_rojstva")]
+    public DateOnly DatumRojstva { get; set; }
 
     [Column("TK_Uporabnik")]
     public int UporabnikId { get; set; }

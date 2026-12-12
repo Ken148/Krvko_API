@@ -21,6 +21,10 @@ public class Uporabnik
     [Column("ustvarjen_ob")]
     public DateTime UstvarjenOb { get; set; }
 
+    // NOVO: deaktiviran račun se ne more prijaviti (pogoj zadovoljstva pri #2 Prijava)
+    [Column("aktiven")]
+    public bool Aktiven { get; set; } = true;
+
     public Krvodajalec? Krvodajalec { get; set; }
     public Zdravnik? Zdravnik { get; set; }
     public Admin? Admin { get; set; }

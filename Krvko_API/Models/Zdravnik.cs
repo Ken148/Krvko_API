@@ -31,4 +31,7 @@ public class Zdravnik
     public ICollection<Termin> Termini { get; set; } = new List<Termin>();
 
     public ICollection<Darovanje> PotrjenaDarovanja { get; set; } = new List<Darovanje>();
+
+    // NOVO: zdravstveni pregledi, ki jih je opravil zdravnik (#20)
+    public ICollection<ZdravstveniPregled> Pregledi { get; set; } = new List<ZdravstveniPregled>();
 }
