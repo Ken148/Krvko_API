@@ -23,6 +23,10 @@ var connectionString = builder.Configuration.GetConnectionString("KrvkoDb")
 builder.Services.AddDbContext<KrvkoDbContext>(options =>
     options.UseMySql(connectionString, new MySqlServerVersion(new Version(8, 0, 36))));
 
+// V integracijskih testih (WebApplicationFactory) baze ni – tam migracijo preskočimo.
+// Test to vklopi z okoljsko spremenljivko PreskociMigracije=true.
+var preskociMigracije = builder.Configuration.GetValue<bool>("PreskociMigracije");
+
 var app = builder.Build();
 
 // ---------- Samodejna migracija ob zagonu ----------
@@ -30,25 +34,28 @@ var app = builder.Build();
 // Tako se tabele same ustvarijo (ali posodobijo) lokalno, v cevovodu in v Azure –
 // nihče ne rabi ročno poganjati "dotnet ef database update".
 // Ker se baza včasih zažene počasneje od aplikacije (npr. v cevovodu), poskusimo večkrat.
-using (var scope = app.Services.CreateScope())
+if (!preskociMigracije)
 {
-    var db = scope.ServiceProvider.GetRequiredService<KrvkoDbContext>();
-    var logger = scope.ServiceProvider.GetRequiredService<ILogger<Program>>();
-    const int maxPoskusov = 10;
-
-    for (int poskus = 1; ; poskus++)
+    using (var scope = app.Services.CreateScope())
     {
-        try
+        var db = scope.ServiceProvider.GetRequiredService<KrvkoDbContext>();
+        var logger = scope.ServiceProvider.GetRequiredService<ILogger<Program>>();
+        const int maxPoskusov = 10;
+
+        for (int poskus = 1; ; poskus++)
         {
-            db.Database.Migrate();
-            logger.LogInformation("Baza je pripravljena (migracije izvedene).");
-            break;
-        }
-        catch (Exception ex) when (poskus < maxPoskusov)
-        {
-            logger.LogWarning("Baza še ni dosegljiva (poskus {Poskus}/{Max}): {Napaka}",
-                poskus, maxPoskusov, ex.Message);
-            Thread.Sleep(TimeSpan.FromSeconds(5));
+            try
+            {
+                db.Database.Migrate();
+                logger.LogInformation("Baza je pripravljena (migracije izvedene).");
+                break;
+            }
+            catch (Exception ex) when (poskus < maxPoskusov)
+            {
+                logger.LogWarning("Baza še ni dosegljiva (poskus {Poskus}/{Max}): {Napaka}",
+                    poskus, maxPoskusov, ex.Message);
+                Thread.Sleep(TimeSpan.FromSeconds(5));
+            }
         }
     }
 }

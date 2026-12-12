@@ -1,9 +1,11 @@
-﻿using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using System.Net;
 
 namespace Krvko_API.tst
 {
+    // Integracijski test: zažene celoten API v pomnilniku (WebApplicationFactory)
+    // in nanj pošlje pravo HTTP zahtevo.
     [TestClass]
     public class Test1
     {
@@ -13,6 +15,13 @@ namespace Krvko_API.tst
         [ClassInitialize]
         public static void Init(TestContext context)
         {
+            // V testnem okolju (lokalno in v cevovodu, korak "test") MySQL baze ni.
+            // Zato API-ju povemo, naj ob zagonu preskoči migracijo, in mu damo
+            // "lažni" connection string – ta test baze sploh ne uporablja.
+            Environment.SetEnvironmentVariable("PreskociMigracije", "true");
+            Environment.SetEnvironmentVariable("ConnectionStrings__KrvkoDb",
+                "Server=localhost;Port=3306;Database=test;User=test;Password=test;");
+
             _factory = new WebApplicationFactory<Program>();
             _client = _factory.CreateClient();
         }
