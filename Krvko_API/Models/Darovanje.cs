@@ -17,12 +17,12 @@ public class Darovanje
     public int TerminId { get; set; }
 
     [Required]
-    [AllowedValues("rezervirano", "opravljeno", "preklicano")]
     [Column("status", TypeName = "enum('rezervirano','opravljeno','preklicano')")]
     public string Status { get; set; } = StatusiDarovanja.Rezervirano;
 
+    // SPREMENJENO: DateTime? – rezervirano darovanje še nima izdanega potrdila
     [Column("potrdilo_izdano_ob")]
-    public DateTime PotrdiloIzdanoOb { get; set; }
+    public DateTime? PotrdiloIzdanoOb { get; set; }
 
     [Column("potrdil_zdravnik")]
     public int? PotrdilZdravnikId { get; set; }
@@ -35,4 +35,7 @@ public class Darovanje
 
     [ForeignKey(nameof(PotrdilZdravnikId))]
     public Zdravnik? PotrdilZdravnik { get; set; }
+
+    // NOVO: zdravstveni pregled pred darovanjem (#20), največ eden na darovanje
+    public ZdravstveniPregled? ZdravstveniPregled { get; set; }
 }
