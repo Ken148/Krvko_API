@@ -14,6 +14,17 @@ public static class TestnaPomoc
 {
     public const string Geslo = "Geslo123";
 
+    // Nastavitve in storitev za žetone (JWT), enake kot v API-ju, le s testnim ključem
+    public static readonly JwtNastavitve TestneJwtNastavitve = new()
+    {
+        Kljuc = "testni-kljuc-za-enotske-teste-1234567890",
+        Izdajatelj = "Krvko",
+        Obcinstvo = "Krvko",
+        TrajanjeUr = 1
+    };
+
+    public static ZetonStoritev TestniZeton() => new(TestneJwtNastavitve);
+
     // Ustvari NOVO, prazno bazo v pomnilniku (InMemory).
     // Vsak test dobi svojo bazo z unikatnim imenom, zato se testi med seboj ne motijo
     // in lahko tečejo vzporedno. MySQL ni potreben – testi so hitri.

@@ -8,16 +8,19 @@ using Models;
 namespace Krvko_API.Controllers;
 
 // Funkcionalnosti #1 Registracija in #2 Prijava
+// Ta dva endpointa sta dostopna brez prijave – tukaj uporabnik žeton šele DOBI.
 [ApiController]          // vklopi samodejno preverjanje DTO-jev (400, če podatki niso pravilni)
 [Route("api/auth")]      // vsi endpointi tu se začnejo z /api/auth
 public class AuthController : ControllerBase
 {
     private readonly KrvkoDbContext _db;
+    private readonly ZetonStoritev _zeton;
 
-    // Dependency injection: ASP.NET sam poda DbContext (registriran v Program.cs)
-    public AuthController(KrvkoDbContext db)
+    // Dependency injection: ASP.NET sam poda DbContext in storitev za žetone (registrirana v Program.cs)
+    public AuthController(KrvkoDbContext db, ZetonStoritev zeton)
     {
         _db = db;
+        _zeton = zeton;
     }
 
     // #1 Registracija krvodajalca
@@ -67,9 +70,11 @@ public class AuthController : ControllerBase
         _db.Krvodajalci.Add(krvodajalec);
         await _db.SaveChangesAsync();
 
+        // Po registraciji je krvodajalec takoj prijavljen – dobi žeton
         var rezultat = new PrijavljenUporabnikDto(
-            uporabnik.Id, uporabnik.Email, "krvodajalec",
-            krvodajalec.Id, null, krvodajalec.Ime, krvodajalec.Priimek);
+            uporabnik.Id, uporabnik.Email, Vloge.Krvodajalec,
+            krvodajalec.Id, null, krvodajalec.Ime, krvodajalec.Priimek,
+            _zeton.Ustvari(uporabnik.Id, uporabnik.Email, Vloge.Krvodajalec));
 
         // 201 Created + glava Location, ki kaže na podatke novega krvodajalca
         return CreatedAtAction(
@@ -102,19 +107,39 @@ public class AuthController : ControllerBase
         if (!uporabnik.Aktiven)
             return StatusCode(StatusCodes.Status403Forbidden, "Račun je deaktiviran.");   // 403
 
-        // Določimo vlogo uporabnika
-        PrijavljenUporabnikDto rezultat;
+        // Določimo vlogo uporabnika in ustvarimo žeton, v katerem je ta vloga zapisana
+        string vloga;
+        int? krvodajalecId = null, zdravnikId = null;
+        string? ime = null, priimek = null;
+
         if (uporabnik.Krvodajalec != null)
-            rezultat = new(uporabnik.Id, uporabnik.Email, "krvodajalec",
-                uporabnik.Krvodajalec.Id, null, uporabnik.Krvodajalec.Ime, uporabnik.Krvodajalec.Priimek);
+        {
+            vloga = Vloge.Krvodajalec;
+            krvodajalecId = uporabnik.Krvodajalec.Id;
+            ime = uporabnik.Krvodajalec.Ime;
+            priimek = uporabnik.Krvodajalec.Priimek;
+        }
         else if (uporabnik.Zdravnik != null)
-            rezultat = new(uporabnik.Id, uporabnik.Email, "zdravnik",
-                null, uporabnik.Zdravnik.Id, uporabnik.Zdravnik.Ime, uporabnik.Zdravnik.Priimek);
+        {
+            vloga = Vloge.Zdravnik;
+            zdravnikId = uporabnik.Zdravnik.Id;
+            ime = uporabnik.Zdravnik.Ime;
+            priimek = uporabnik.Zdravnik.Priimek;
+        }
         else if (uporabnik.Admin != null)
-            rezultat = new(uporabnik.Id, uporabnik.Email, "admin",
-                null, null, uporabnik.Admin.Ime, uporabnik.Admin.Priimek);
+        {
+            vloga = Vloge.Admin;
+            ime = uporabnik.Admin.Ime;
+            priimek = uporabnik.Admin.Priimek;
+        }
         else
-            rezultat = new(uporabnik.Id, uporabnik.Email, "brez vloge", null, null, null, null);
+        {
+            vloga = "brez vloge";
+        }
+
+        var rezultat = new PrijavljenUporabnikDto(
+            uporabnik.Id, uporabnik.Email, vloga, krvodajalecId, zdravnikId, ime, priimek,
+            _zeton.Ustvari(uporabnik.Id, uporabnik.Email, vloga));
 
         return Ok(rezultat);   // 200
     }

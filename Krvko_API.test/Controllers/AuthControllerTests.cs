@@ -3,6 +3,7 @@ using Krvko_API.Data;
 using Krvko_API.Dtos;
 using Krvko_API.Skupno;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.IdentityModel.JsonWebTokens;
 using Models;
 using static Krvko_API.test.Pomoc.TestnaPomoc;
 
@@ -20,11 +21,15 @@ public class AuthControllerTests
     public void Priprava()
     {
         _db = UstvariBazo();
-        _controller = Pripravi(new AuthController(_db));
+        _controller = Pripravi(new AuthController(_db, TestniZeton()));
     }
 
     [TestCleanup]
     public void Pospravljanje() => _db.Dispose();
+
+    // Prebere polje "vloga" iz žetona (JWT) – tako preverimo, da je vloga pravilno zapisana
+    private static string VlogaIzZetona(string zeton)
+        => new JsonWebTokenHandler().ReadJsonWebToken(zeton).GetClaim("vloga").Value;
 
     private static RegistracijaDto VeljavnaRegistracija(string email = "Ana@Krvko.si", string? krvnaSkupina = "0+")
         => new(email, Geslo, " Ana ", " Novak ", "+386 40 123 456", "Z", new DateOnly(1995, 4, 12), krvnaSkupina);
@@ -41,6 +46,7 @@ public class AuthControllerTests
         Assert.AreEqual("krvodajalec", dto.Vloga);
         Assert.AreEqual("ana@krvko.si", dto.Email);          // e-pošta poenotena na male črke
         Assert.AreEqual("Ana", dto.Ime);                      // presledki odstranjeni
+        Assert.AreEqual("krvodajalec", VlogaIzZetona(dto.Zeton));   // takoj dobi žeton z vlogo
 
         var krvodajalec = await _db.Krvodajalci.Include(k => k.Uporabnik).SingleAsync();
         Assert.AreEqual("0+", krvodajalec.KrvnaSkupina);
@@ -104,6 +110,7 @@ public class AuthControllerTests
         Assert.AreEqual("krvodajalec", dto.Vloga);
         Assert.AreEqual(k.Id, dto.KrvodajalecId);
         Assert.IsNull(dto.ZdravnikId);
+        Assert.AreEqual("krvodajalec", VlogaIzZetona(dto.Zeton));
     }
 
     [TestMethod]
@@ -145,6 +152,7 @@ public class AuthControllerTests
         var dto = Vsebina(rezultat);
         Assert.AreEqual("zdravnik", dto.Vloga);
         Assert.AreEqual(z.Id, dto.ZdravnikId);
+        Assert.AreEqual("zdravnik", VlogaIzZetona(dto.Zeton));
     }
 
     [TestMethod]
@@ -157,6 +165,7 @@ public class AuthControllerTests
 
         Assert.AreEqual(200, Status(rezultat));
         Assert.AreEqual("admin", Vsebina(rezultat).Vloga);
+        Assert.AreEqual("admin", VlogaIzZetona(Vsebina(rezultat).Zeton));   // admin dobi žeton z vlogo admin
     }
 
     [TestMethod]

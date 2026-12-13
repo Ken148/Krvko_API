@@ -93,20 +93,32 @@ public class ZdravnikiControllerTests
     // ---------- #7 Urejanje ----------
 
     [TestMethod]
-    public async Task Test_Uredi_VeljavniPodatki_VrneNoContentInShrani()
+    public async Task Test_Uredi_SpremembaImenaInEposte_VrneNoContentInShrani()
     {
-        var z = DodajZdravnika(_db);
+        var z = DodajZdravnika(_db, "zdravnik@krvko.si");
 
-        var rezultat = await _controller.Uredi(z.Id, new ZdravnikUrediDto("Marko", "Horvat", "LIC-1"));
+        var rezultat = await _controller.Uredi(z.Id, new ZdravnikUrediDto(" Nov@Krvko.si ", "Matej", "Horvat", "LIC-1"));
 
         Assert.AreEqual(204, Status(rezultat));
-        Assert.AreEqual("Horvat", (await _db.Zdravniki.FindAsync(z.Id))!.Priimek);
+        var shranjen = await _db.Zdravniki.Include(x => x.Uporabnik).SingleAsync();
+        Assert.AreEqual("Matej", shranjen.Ime);
+        Assert.AreEqual("Horvat", shranjen.Priimek);
+        Assert.AreEqual("nov@krvko.si", shranjen.Uporabnik.Email);   // e-pošta spremenjena in poenotena
     }
 
     [TestMethod]
     public async Task Test_Uredi_Neobstojec_VrneNotFound()
     {
-        Assert.AreEqual(404, Status(await _controller.Uredi(999, new ZdravnikUrediDto("A", "B", "LIC-X"))));
+        Assert.AreEqual(404, Status(await _controller.Uredi(999, new ZdravnikUrediDto("x@krvko.si", "A", "B", "LIC-X"))));
+    }
+
+    [TestMethod]
+    public async Task Test_Uredi_EpostaDrugegaUporabnika_VrneConflict()
+    {
+        var z = DodajZdravnika(_db, "zdravnik@krvko.si");
+        DodajKrvodajalca(_db, email: "ana@krvko.si");
+
+        Assert.AreEqual(409, Status(await _controller.Uredi(z.Id, new ZdravnikUrediDto("ana@krvko.si", "Marko", "Zupan", "LIC-1"))));
     }
 
     [TestMethod]
@@ -115,7 +127,7 @@ public class ZdravnikiControllerTests
         var z = DodajZdravnika(_db, "a@krvko.si", "LIC-1");
         DodajZdravnika(_db, "b@krvko.si", "LIC-2");
 
-        Assert.AreEqual(409, Status(await _controller.Uredi(z.Id, new ZdravnikUrediDto("Marko", "Zupan", "LIC-2"))));
+        Assert.AreEqual(409, Status(await _controller.Uredi(z.Id, new ZdravnikUrediDto("a@krvko.si", "Marko", "Zupan", "LIC-2"))));
     }
 
     // ---------- Brisanje ----------

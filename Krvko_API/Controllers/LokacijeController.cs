@@ -1,5 +1,7 @@
 using Krvko_API.Data;
 using Krvko_API.Dtos;
+using Krvko_API.Skupno;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Models;
@@ -7,7 +9,7 @@ using Models;
 namespace Krvko_API.Controllers;
 
 // Funkcionalnosti #9 Iskanje lokacij in #10 Prikaz podrobnosti lokacije
-// (+ dodajanje/urejanje/brisanje lokacij za administratorja)
+// Iskanje in podrobnosti so javni, dodajanje/urejanje/brisanje lokacij pa samo za administratorja.
 [ApiController]
 [Route("api/lokacije")]
 public class LokacijeController : ControllerBase
@@ -76,6 +78,7 @@ public class LokacijeController : ControllerBase
 
     // Dodajanje lokacije (admin)
     // POST /api/lokacije
+    [Authorize(Roles = Vloge.Admin)]   // samo administrator (brez žetona → 401, druga vloga → 403)
     [HttpPost]
     public async Task<ActionResult<LokacijaDto>> Ustvari(LokacijaUstvariDto dto)
     {
@@ -100,6 +103,7 @@ public class LokacijeController : ControllerBase
 
     // Urejanje lokacije (admin)
     // PUT /api/lokacije/5
+    [Authorize(Roles = Vloge.Admin)]   // samo administrator (brez žetona → 401, druga vloga → 403)
     [HttpPut("{id:int}")]
     public async Task<IActionResult> Uredi(int id, LokacijaUstvariDto dto)
     {
@@ -119,6 +123,7 @@ public class LokacijeController : ControllerBase
 
     // Brisanje lokacije (admin)
     // DELETE /api/lokacije/5
+    [Authorize(Roles = Vloge.Admin)]   // samo administrator (brez žetona → 401, druga vloga → 403)
     [HttpDelete("{id:int}")]
     public async Task<IActionResult> Izbrisi(int id)
     {

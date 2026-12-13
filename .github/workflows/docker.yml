@@ -14,8 +14,12 @@ env:
   TEST_PROJECT: Krvko_API.test/Krvko_API.test.csproj
   POSTMAN_COLLECTION: Tests/postman/Krvko_API.postman_collection.json
   API_PORT: 8080
-  # Geslo za začasno testno bazo, ki obstaja samo med izvajanjem cevovoda (ni skrivnost)
+  # Vrednosti za začasno testno okolje, ki obstaja samo med izvajanjem cevovoda (niso skrivnost –
+  # prave vrednosti za Azure so nastavljene v Azure Web Appu, ne tukaj)
   CI_DB_PASSWORD: ci_geslo123
+  CI_JWT_KLJUC: ci-testni-kljuc-za-zetone-samo-v-cevovodu-1234567890
+  CI_ADMIN_EMAIL: admin@krvko.si
+  CI_ADMIN_GESLO: Admin123
 
 # Zaporedje (vrata kakovosti): test → functional-tests → build → deploy
 # Če katerikoli korak pade, se naslednji ne izvedejo in v Azure ne gre nič.
@@ -127,13 +131,19 @@ jobs:
       - name: Build Docker image (lokalno, brez pusha)
         run: docker build -t ${{ env.IMAGE_NAME }}:ci -f ./Krvko_API/Dockerfile .
 
-      # Connection string podamo kot okoljsko spremenljivko – ASP.NET jo prebere
-      # kot ConnectionStrings:KrvkoDb. Ob zagonu API sam izvede migracije (ustvari tabele).
+      # Nastavitve podamo kot okoljske spremenljivke (dvojni podčrtaj = ":" v konfiguraciji):
+      #  - ConnectionStrings__KrvkoDb → kje je baza
+      #  - Jwt__Kljuc                 → ključ za podpis žetonov
+      #  - Admin__Email/Admin__Geslo  → začetni administrator, ki ga API ustvari ob zagonu
+      # Ob zagonu API sam izvede migracije (ustvari tabele) in ustvari administratorja.
       - name: Start API container
         run: >
           docker run -d --name krvko-api --network krvko-net
           -p ${{ env.API_PORT }}:8080
           -e "ConnectionStrings__KrvkoDb=Server=krvko-mysql;Port=3306;Database=krvko;User=root;Password=${{ env.CI_DB_PASSWORD }};AllowPublicKeyRetrieval=True;"
+          -e "Jwt__Kljuc=${{ env.CI_JWT_KLJUC }}"
+          -e "Admin__Email=${{ env.CI_ADMIN_EMAIL }}"
+          -e "Admin__Geslo=${{ env.CI_ADMIN_GESLO }}"
           ${{ env.IMAGE_NAME }}:ci
 
       - name: Wait for API
@@ -158,6 +168,8 @@ jobs:
         run: >
           newman run ${{ env.POSTMAN_COLLECTION }}
           --env-var "baseUrl=http://localhost:${{ env.API_PORT }}"
+          --env-var "adminEmail=${{ env.CI_ADMIN_EMAIL }}"
+          --env-var "adminGeslo=${{ env.CI_ADMIN_GESLO }}"
           --reporters cli,junit,htmlextra
           --reporter-junit-export NewmanResults/newman-results.xml
           --reporter-htmlextra-export NewmanResults/newman-report.html

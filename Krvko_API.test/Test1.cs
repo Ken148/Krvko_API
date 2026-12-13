@@ -21,6 +21,8 @@ namespace Krvko_API.tst
             Environment.SetEnvironmentVariable("PreskociMigracije", "true");
             Environment.SetEnvironmentVariable("ConnectionStrings__KrvkoDb",
                 "Server=localhost;Port=3306;Database=test;User=test;Password=test;");
+            // API ob zagonu zahteva ključ za žetone (JWT) – za test damo testnega
+            Environment.SetEnvironmentVariable("Jwt__Kljuc", "testni-kljuc-za-integracijski-test-1234567890");
 
             _factory = new WebApplicationFactory<Program>();
             _client = _factory.CreateClient();
