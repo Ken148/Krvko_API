@@ -1,11 +1,73 @@
 {
   "info": {
-    "_postman_id": "4021690c-679d-44d6-9a19-0760a50adf64",
+    "_postman_id": "3e7fd502-dd60-4b02-a75f-f962892c4f87",
     "name": "Krvko API",
-    "description": "Funkcionalni testi za MVP funkcionalnosti 1–10. Zahtevke poganjaj po vrsti (Run collection), ker uporabljajo id-je iz prejšnjih zahtevkov. Spremenljivka baseUrl določa, kateri API testiraš (lokalno ali Azure).",
+    "description": "Funkcionalni testi za MVP funkcionalnosti 1–10. Zahtevke poganjaj po vrsti (Run collection), ker uporabljajo id-je in žetone iz prejšnjih zahtevkov. Spremenljivka baseUrl določa, kateri API testiraš (lokalno ali Azure); za Azure nastavi tudi adminEmail in adminGeslo na Azure administratorja (samo kot Current value, ne v datoteko!).",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "item": [
+    {
+      "name": "0 Priprava – prijava administratorja",
+      "description": "Admin se prijavi in dobi žeton (JWT). Žeton se shrani v spremenljivko adminToken, ki jo kolekcija pošilja v glavi Authorization pri vseh zahtevkih (razen kjer je nastavljeno drugače).",
+      "item": [
+        {
+          "name": "Prijava administratorja",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/prijava",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "prijava"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{adminEmail}}\",\n  \"geslo\": \"{{adminGeslo}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 200 OK\", function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "const d = pm.response.json();",
+                  "pm.test(\"Vrne vlogo admin\", function () {",
+                  "    pm.expect(d.vloga).to.eql(\"admin\");",
+                  "});",
+                  "pm.test(\"Vrne žeton\", function () {",
+                  "    pm.expect(d.zeton).to.be.a(\"string\").and.not.be.empty;",
+                  "});",
+                  "pm.collectionVariables.set(\"adminToken\", d.zeton);"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
     {
       "name": "1 Registracija",
       "description": "Kot krvodajalec želim se registrirati v sistem, zato da lahko začnem uporabljati funkcije krvodajalca.",
@@ -77,8 +139,13 @@
                   "pm.test(\"Vrne glavo Location\", function () {",
                   "    pm.response.to.have.header(\"Location\");",
                   "});",
+                  "pm.test(\"Vrne žeton\", function () {",
+                  "    pm.expect(d.zeton).to.be.a(\"string\").and.not.be.empty;",
+                  "});",
                   "pm.collectionVariables.set(\"uporabnikId\", d.uporabnikId);",
-                  "pm.collectionVariables.set(\"krvodajalecId\", d.krvodajalecId);"
+                  "pm.collectionVariables.set(\"krvodajalecId\", d.krvodajalecId);",
+                  "// Žeton krvodajalca rabimo za teste \"brez vloge admina\"",
+                  "pm.collectionVariables.set(\"krvodajalecToken\", d.zeton);"
                 ]
               }
             }
@@ -381,6 +448,9 @@
                   "});",
                   "pm.test(\"Vrne vlogo krvodajalec\", function () {",
                   "    pm.expect(d.vloga).to.eql(\"krvodajalec\");",
+                  "});",
+                  "pm.test(\"Vrne žeton\", function () {",
+                  "    pm.expect(d.zeton).to.be.a(\"string\").and.not.be.empty;",
                   "});"
                 ]
               }
@@ -620,7 +690,7 @@
       "name": "3 Izbira/vnos krvne skupine",
       "item": [
         {
-          "name": "Preveri z veljavno krvno skupino",
+          "name": "Preveri z vsako od osmih krvnih skupin (A, B, AB, 0; + ali -)",
           "request": {
             "method": "PUT",
             "header": [
@@ -641,9 +711,10 @@
                 "krvna-skupina"
               ]
             },
+            "description": "Zahtevek se ponovi 8-krat (enkrat za vsako krvno skupino). Deluje pri Run collection; pri ročnem Send se izvede samo enkrat.",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"krvnaSkupina\": \"0-\"\n}",
+              "raw": "{\n  \"krvnaSkupina\": \"{{trenutnaSkupina}}\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -653,20 +724,43 @@
           },
           "event": [
             {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Seznam vseh osmih krvnih skupin. Ob vsaki ponovitvi vzamemo naslednjo.",
+                  "let ostale = pm.collectionVariables.get(\"ostaleSkupine\");",
+                  "if (!ostale) { ostale = JSON.stringify([\"A+\", \"A-\", \"B+\", \"B-\", \"AB+\", \"AB-\", \"0+\", \"0-\"]); }",
+                  "const seznam = JSON.parse(ostale);",
+                  "pm.collectionVariables.set(\"trenutnaSkupina\", seznam.shift());",
+                  "pm.collectionVariables.set(\"ostaleSkupine\", JSON.stringify(seznam));"
+                ]
+              }
+            },
+            {
               "listen": "test",
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test(\"Status 204 No Content\", function () {",
+                  "const skupina = pm.collectionVariables.get(\"trenutnaSkupina\");",
+                  "pm.test(\"Krvna skupina \" + skupina + \" sprejeta (204)\", function () {",
                   "    pm.response.to.have.status(204);",
-                  "});"
+                  "});",
+                  "// Dokler niso preverjene vse skupine, ponovimo ta isti zahtevek (pm.execution.setNextRequest)",
+                  "const ostale = JSON.parse(pm.collectionVariables.get(\"ostaleSkupine\"));",
+                  "if (ostale.length > 0) {",
+                  "    if (pm.execution && pm.execution.setNextRequest) { pm.execution.setNextRequest(pm.info.requestName); }",
+                  "    else { postman.setNextRequest(pm.info.requestName); }",
+                  "} else {",
+                  "    pm.collectionVariables.set(\"ostaleSkupine\", \"\");",
+                  "}"
                 ]
               }
             }
           ]
         },
         {
-          "name": "Preveri, da je krvna skupina shranjena",
+          "name": "Preveri, da je zadnja krvna skupina shranjena",
           "request": {
             "method": "GET",
             "header": [],
@@ -701,7 +795,88 @@
           ]
         },
         {
-          "name": "Preveri z neveljavno krvno skupino (zavrnitev)",
+          "name": "Preveri s spremembo že vnesene krvne skupine",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/krvodajalci/{{krvodajalecId}}/krvna-skupina",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "krvodajalci",
+                "{{krvodajalecId}}",
+                "krvna-skupina"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"krvnaSkupina\": \"B-\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 204 No Content\", function () {",
+                  "    pm.response.to.have.status(204);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Preveri, da je krvna skupina zamenjana",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/krvodajalci/{{krvodajalecId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "krvodajalci",
+                "{{krvodajalecId}}"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 200 OK\", function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "const d = pm.response.json();",
+                  "pm.test(\"Krvna skupina je zdaj B-\", function () {",
+                  "    pm.expect(d.krvnaSkupina).to.eql(\"B-\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Preveri z neveljavno vrednostjo (zavrnitev)",
           "request": {
             "method": "PUT",
             "header": [
@@ -1250,7 +1425,7 @@
           ]
         },
         {
-          "name": "Preveri z neveljavno številko (zavrnitev)",
+          "name": "Preveri z neveljavno obliko številke (zavrnitev)",
           "request": {
             "method": "PUT",
             "header": [
@@ -1274,6 +1449,52 @@
             "body": {
               "mode": "raw",
               "raw": "{\n  \"telefon\": \"abc123\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 400 Bad Request\", function () {",
+                  "    pm.response.to.have.status(400);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Preveri s praznim poljem (zavrnitev)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/krvodajalci/{{krvodajalecId}}/telefon",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "krvodajalci",
+                "{{krvodajalecId}}",
+                "telefon"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"telefon\": \"\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -1592,6 +1813,109 @@
           ]
         },
         {
+          "name": "Preveri s klicem brez vloge admina (zavrnitev)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/zdravniki",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "zdravniki"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{krvodajalecToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Prijavljen krvodajalec (ne admin) poskusi dodati zdravnika → 403 Forbidden.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"vsiljivec{{ts}}@krvko.si\",\n  \"geslo\": \"{{geslo}}\",\n  \"ime\": \"Marko\",\n  \"priimek\": \"Zupan\",\n  \"stLicence\": \"LIC-VSILJIVEC-{{ts}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 403 Forbidden\", function () {",
+                  "    pm.response.to.have.status(403);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Preveri s klicem brez prijave (zavrnitev)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/zdravniki",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "zdravniki"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "description": "Zahtevek brez žetona → 401 Unauthorized.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"anonimen{{ts}}@krvko.si\",\n  \"geslo\": \"{{geslo}}\",\n  \"ime\": \"Marko\",\n  \"priimek\": \"Zupan\",\n  \"stLicence\": \"LIC-ANONIMEN-{{ts}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 401 Unauthorized\", function () {",
+                  "    pm.response.to.have.status(401);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
           "name": "Preveri seznam zdravnikov",
           "request": {
             "method": "GET",
@@ -1632,7 +1956,7 @@
       "name": "7 Urejanje zdravnika",
       "item": [
         {
-          "name": "Preveri z veljavnimi podatki (zdravnik urejen)",
+          "name": "Preveri s spremembo imena in e-pošte",
           "request": {
             "method": "PUT",
             "header": [
@@ -1654,7 +1978,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"ime\": \"Marko\",\n  \"priimek\": \"Zupan-Horvat\",\n  \"stLicence\": \"{{licenca}}\"\n}",
+              "raw": "{\n  \"email\": \"{{zdravnikNovEmail}}\",\n  \"ime\": \"Matej\",\n  \"priimek\": \"Zupan-Horvat\",\n  \"stLicence\": \"{{licenca}}\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -1663,6 +1987,15 @@
             }
           },
           "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set(\"zdravnikNovEmail\", \"nov.zdravnik\" + Date.now() + \"@krvko.si\");"
+                ]
+              }
+            },
             {
               "listen": "test",
               "script": {
@@ -1677,7 +2010,7 @@
           ]
         },
         {
-          "name": "Preveri, da so podatki spremenjeni",
+          "name": "Preveri, da sta ime in e-pošta spremenjena",
           "request": {
             "method": "GET",
             "header": [],
@@ -1703,8 +2036,55 @@
                   "    pm.response.to.have.status(200);",
                   "});",
                   "const d = pm.response.json();",
-                  "pm.test(\"Priimek je spremenjen\", function () {",
+                  "pm.test(\"Ime in e-pošta sta nova\", function () {",
+                  "    pm.expect(d.ime).to.eql(\"Matej\");",
                   "    pm.expect(d.priimek).to.eql(\"Zupan-Horvat\");",
+                  "    pm.expect(d.email).to.eql(pm.collectionVariables.get(\"zdravnikNovEmail\"));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Preveri z e-pošto, ki jo že uporablja drug uporabnik (zavrnitev)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/zdravniki/{{zdravnikId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "zdravniki",
+                "{{zdravnikId}}"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{email}}\",\n  \"ime\": \"Matej\",\n  \"priimek\": \"Zupan\",\n  \"stLicence\": \"{{licenca}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 409 Conflict\", function () {",
+                  "    pm.response.to.have.status(409);",
                   "});"
                 ]
               }
@@ -1734,7 +2114,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"ime\": \"\",\n  \"priimek\": \"\",\n  \"stLicence\": \"\"\n}",
+              "raw": "{\n  \"email\": \"\",\n  \"ime\": \"\",\n  \"priimek\": \"\",\n  \"stLicence\": \"\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -1757,7 +2137,7 @@
           ]
         },
         {
-          "name": "Preveri z neobstoječim zdravnikom (zavrnitev)",
+          "name": "Preveri z neobstoječim zdravnikom (napaka 404)",
           "request": {
             "method": "PUT",
             "header": [
@@ -1779,7 +2159,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"ime\": \"Ime\",\n  \"priimek\": \"Priimek\",\n  \"stLicence\": \"LIC-X\"\n}",
+              "raw": "{\n  \"email\": \"x{{ts}}@krvko.si\",\n  \"ime\": \"Ime\",\n  \"priimek\": \"Priimek\",\n  \"stLicence\": \"LIC-X\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -1940,7 +2320,7 @@
             "method": "GET",
             "header": [],
             "url": {
-              "raw": "{{baseUrl}}/api/krvodajalci?krvnaSkupina=0-",
+              "raw": "{{baseUrl}}/api/krvodajalci?krvnaSkupina=B-",
               "host": [
                 "{{baseUrl}}"
               ],
@@ -1951,7 +2331,7 @@
               "query": [
                 {
                   "key": "krvnaSkupina",
-                  "value": "0-"
+                  "value": "B-"
                 }
               ]
             }
@@ -1966,8 +2346,8 @@
                   "    pm.response.to.have.status(200);",
                   "});",
                   "const d = pm.response.json();",
-                  "pm.test(\"Vsi zadetki imajo krvno skupino 0-\", function () {",
-                  "    d.forEach(k => pm.expect(k.krvnaSkupina).to.eql(\"0-\"));",
+                  "pm.test(\"Vsi zadetki imajo krvno skupino B-\", function () {",
+                  "    d.forEach(k => pm.expect(k.krvnaSkupina).to.eql(\"B-\"));",
                   "    pm.expect(d.map(k => k.id)).to.include(Number(pm.collectionVariables.get(\"krvodajalecId\")));",
                   "});"
                 ]
@@ -2164,6 +2544,136 @@
                 "exec": [
                   "pm.test(\"Status 404 Not Found\", function () {",
                   "    pm.response.to.have.status(404);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Preveri s klicem brez vloge admina (zavrnitev)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/krvodajalci",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "krvodajalci"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{krvodajalecToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Prijavljen krvodajalec (ne admin) poskusi pregledati vse krvodajalce → 403 Forbidden."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 403 Forbidden\", function () {",
+                  "    pm.response.to.have.status(403);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Preveri urejanje brez vloge admina (zavrnitev)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/krvodajalci/{{krvodajalecId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "krvodajalci",
+                "{{krvodajalecId}}"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{krvodajalecToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"ime\": \"Ana\",\n  \"priimek\": \"Vsiljivka\",\n  \"telefon\": \"+386 41 555 666\",\n  \"spol\": \"Z\",\n  \"datumRojstva\": \"1995-04-12\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 403 Forbidden\", function () {",
+                  "    pm.response.to.have.status(403);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Preveri s klicem brez prijave (zavrnitev)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/krvodajalci",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "krvodajalci"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "description": "Zahtevek brez žetona → 401 Unauthorized."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 401 Unauthorized\", function () {",
+                  "    pm.response.to.have.status(401);",
                   "});"
                 ]
               }
@@ -2644,10 +3154,48 @@
       ]
     }
   ],
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{adminToken}}",
+        "type": "string"
+      }
+    ]
+  },
   "variable": [
     {
       "key": "baseUrl",
       "value": "http://localhost:5044"
+    },
+    {
+      "key": "adminEmail",
+      "value": "admin@krvko.si"
+    },
+    {
+      "key": "adminGeslo",
+      "value": "Admin123"
+    },
+    {
+      "key": "adminToken",
+      "value": ""
+    },
+    {
+      "key": "krvodajalecToken",
+      "value": ""
+    },
+    {
+      "key": "trenutnaSkupina",
+      "value": ""
+    },
+    {
+      "key": "ostaleSkupine",
+      "value": ""
+    },
+    {
+      "key": "zdravnikNovEmail",
+      "value": ""
     },
     {
       "key": "geslo",

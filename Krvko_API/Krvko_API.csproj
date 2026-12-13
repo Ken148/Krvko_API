@@ -15,6 +15,9 @@
          POZOR: Pomelo zaenkrat obstaja samo za EF Core 9, zato morata biti
          oba paketa na verziji 9.x. NE nadgrajuj ju na 10.x (aplikacija bi se sesula). -->
     <PackageReference Include="Pomelo.EntityFrameworkCore.MySql" Version="9.0.0" />
+
+    <!-- Prijava z žetoni (JWT). Ta paket je del ASP.NET Core, zato je verzija 10.x (kot .NET 10). -->
+    <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="10.0.0" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="9.0.0">
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
       <PrivateAssets>all</PrivateAssets>

@@ -1,6 +1,7 @@
 using Krvko_API.Data;
 using Krvko_API.Dtos;
 using Krvko_API.Skupno;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Models;
@@ -23,6 +24,7 @@ public class KrvodajalciController : ControllerBase
     // #8 Pregled krvodajalcev (admin) – z neobveznimi filtri
     // GET /api/krvodajalci
     // GET /api/krvodajalci?krvnaSkupina=0-&iskanje=novak&aktiven=true
+    [Authorize(Roles = Vloge.Admin)]   // samo administrator (brez žetona → 401, druga vloga → 403)
     [HttpGet]
     public async Task<ActionResult<List<KrvodajalecDto>>> GetAll(
         [FromQuery] string? krvnaSkupina, [FromQuery] string? iskanje, [FromQuery] bool? aktiven)
@@ -72,6 +74,7 @@ public class KrvodajalciController : ControllerBase
 
     // #8 Urejanje krvodajalca (admin)
     // PUT /api/krvodajalci/5
+    [Authorize(Roles = Vloge.Admin)]   // samo administrator (brez žetona → 401, druga vloga → 403)
     [HttpPut("{id:int}")]
     public async Task<IActionResult> Uredi(int id, KrvodajalecUrediDto dto)
     {
@@ -101,6 +104,7 @@ public class KrvodajalciController : ControllerBase
 
     // #8 Aktivacija / deaktivacija računa (admin)
     // PUT /api/krvodajalci/5/status   telo: { "aktiven": false }
+    [Authorize(Roles = Vloge.Admin)]   // samo administrator (brez žetona → 401, druga vloga → 403)
     [HttpPut("{id:int}/status")]
     public async Task<IActionResult> SpremeniStatus(int id, StatusRacunaDto dto)
     {

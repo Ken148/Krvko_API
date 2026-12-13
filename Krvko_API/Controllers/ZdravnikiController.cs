@@ -1,13 +1,15 @@
 using Krvko_API.Data;
 using Krvko_API.Dtos;
 using Krvko_API.Skupno;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Models;
 
 namespace Krvko_API.Controllers;
 
-// Funkcionalnosti #6 Dodajanje zdravnika in #7 Urejanje zdravnika (admin)
+// Funkcionalnosti #6 Dodajanje zdravnika in #7 Urejanje zdravnika
+// Pregled zdravnikov je javen, dodajanje/urejanje/brisanje pa samo za administratorja.
 [ApiController]
 [Route("api/zdravniki")]
 public class ZdravnikiController : ControllerBase
@@ -51,6 +53,7 @@ public class ZdravnikiController : ControllerBase
     // #6 Dodajanje zdravnika
     // POST /api/zdravniki
     // Ustvari uporabniški račun (za prijavo) + zapis zdravnika – v eni transakciji
+    [Authorize(Roles = Vloge.Admin)]   // samo administrator (brez žetona → 401, druga vloga → 403)
     [HttpPost]
     public async Task<ActionResult<ZdravnikDto>> Ustvari(ZdravnikUstvariDto dto)
     {
@@ -90,14 +93,24 @@ public class ZdravnikiController : ControllerBase
 
     // #7 Urejanje zdravnika
     // PUT /api/zdravniki/5
+    [Authorize(Roles = Vloge.Admin)]   // samo administrator (brez žetona → 401, druga vloga → 403)
     [HttpPut("{id:int}")]
     public async Task<IActionResult> Uredi(int id, ZdravnikUrediDto dto)
     {
-        var zdravnik = await _db.Zdravniki.FindAsync(id);
+        // Include: rabimo tudi Uporabnika, ker je e-pošta shranjena na njem
+        var zdravnik = await _db.Zdravniki
+            .Include(z => z.Uporabnik)
+            .FirstOrDefaultAsync(z => z.Id == id);
+
         if (zdravnik == null)
             return NotFound("Zdravnik ne obstaja.");   // 404
 
+        var email = Pomocniki.NormalizirajEmail(dto.Email);
         var licenca = dto.StLicence.Trim();
+
+        // Nova e-pošta ne sme pripadati drugemu uporabniku
+        if (await _db.Uporabniki.AnyAsync(u => u.Email == email && u.Id != zdravnik.UporabnikId))
+            return Conflict("Ta e-poštni naslov že uporablja drug uporabnik.");   // 409
 
         // Nova licenca ne sme pripadati drugemu zdravniku
         if (await _db.Zdravniki.AnyAsync(z => z.StLicence == licenca && z.Id != id))
@@ -106,6 +119,7 @@ public class ZdravnikiController : ControllerBase
         zdravnik.Ime = dto.Ime.Trim();
         zdravnik.Priimek = dto.Priimek.Trim();
         zdravnik.StLicence = licenca;
+        zdravnik.Uporabnik.Email = email;
 
         await _db.SaveChangesAsync();
         return NoContent();   // 204
@@ -113,6 +127,7 @@ public class ZdravnikiController : ControllerBase
 
     // Brisanje zdravnika (skupaj z njegovim uporabniškim računom)
     // DELETE /api/zdravniki/5
+    [Authorize(Roles = Vloge.Admin)]   // samo administrator (brez žetona → 401, druga vloga → 403)
     [HttpDelete("{id:int}")]
     public async Task<IActionResult> Izbrisi(int id)
     {

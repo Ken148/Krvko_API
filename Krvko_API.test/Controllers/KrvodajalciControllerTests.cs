@@ -162,6 +162,33 @@ public class KrvodajalciControllerTests
         Assert.AreEqual("AB-", (await _db.Krvodajalci.FindAsync(k.Id))!.KrvnaSkupina);
     }
 
+    // Pogoj #3: "Preveri z vsako od osmih krvnih skupin"
+    // [DataRow] požene isti test 8-krat, vsakič z drugo krvno skupino
+    [TestMethod]
+    [DataRow("A+")] [DataRow("A-")] [DataRow("B+")] [DataRow("B-")]
+    [DataRow("AB+")] [DataRow("AB-")] [DataRow("0+")] [DataRow("0-")]
+    public async Task Test_SpremeniKrvnoSkupino_VsakaOdOsmihSkupin_VrneNoContentInShrani(string skupina)
+    {
+        var k = DodajKrvodajalca(_db, krvnaSkupina: null);
+
+        var rezultat = await _controller.SpremeniKrvnoSkupino(k.Id, new KrvnaSkupinaDto(skupina));
+
+        Assert.AreEqual(204, Status(rezultat));
+        Assert.AreEqual(skupina, (await _db.Krvodajalci.FindAsync(k.Id))!.KrvnaSkupina);
+    }
+
+    // Pogoj #3: "Preveri s spremembo že vnesene krvne skupine"
+    [TestMethod]
+    public async Task Test_SpremeniKrvnoSkupino_SpremembaObstojece_VrneNoContentInZamenja()
+    {
+        var k = DodajKrvodajalca(_db, krvnaSkupina: "A+");
+
+        var rezultat = await _controller.SpremeniKrvnoSkupino(k.Id, new KrvnaSkupinaDto("0-"));
+
+        Assert.AreEqual(204, Status(rezultat));
+        Assert.AreEqual("0-", (await _db.Krvodajalci.FindAsync(k.Id))!.KrvnaSkupina);
+    }
+
     [TestMethod]
     public async Task Test_SpremeniKrvnoSkupino_Neobstojec_VrneNotFound()
     {

@@ -53,5 +53,6 @@ public record PrijavljenUporabnikDto(
     int? KrvodajalecId,    // izpolnjeno samo, če je uporabnik krvodajalec
     int? ZdravnikId,       // izpolnjeno samo, če je uporabnik zdravnik
     string? Ime,
-    string? Priimek
+    string? Priimek,
+    string Zeton           // JWT žeton – odjemalec ga pošilja v glavi "Authorization: Bearer <žeton>"
 );

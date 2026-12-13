@@ -30,8 +30,11 @@ public record ZdravnikUstvariDto(
     string StLicence
 );
 
-// #7 Urejanje zdravnika (admin)
+// #7 Urejanje zdravnika (admin) – tudi e-pošta (pogoj: "Preveri s spremembo imena in e-pošte")
 public record ZdravnikUrediDto(
+    [Required(ErrorMessage = "E-pošta je obvezna."), EmailAddress(ErrorMessage = "E-pošta ni veljavna."), MaxLength(100)]
+    string Email,
+
     [Required(ErrorMessage = "Ime je obvezno."), MaxLength(50)]
     string Ime,
 
