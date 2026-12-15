@@ -119,6 +119,10 @@ namespace Krvko_API.Migrations
                         .HasColumnType("enum('A+','A-','B+','B-','AB+','AB-','0+','0-')")
                         .HasColumnName("krvna_skupina");
 
+                    b.Property<int?>("LokacijaDarovanjaId")
+                        .HasColumnType("int")
+                        .HasColumnName("TK_Lokacija_darovanja");
+
                     b.Property<string>("Priimek")
                         .IsRequired()
                         .HasMaxLength(50)
@@ -142,6 +146,8 @@ namespace Krvko_API.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("LokacijaDarovanjaId");
+
                     b.HasIndex("UporabnikId")
                         .IsUnique();
 
@@ -156,6 +162,12 @@ namespace Krvko_API.Migrations
                         .HasColumnName("id");
 
                     MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<bool>("Aktivna")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("tinyint(1)")
+                        .HasDefaultValue(true)
+                        .HasColumnName("aktivna");
 
                     b.Property<string>("Mesto")
                         .IsRequired()
@@ -193,6 +205,7 @@ namespace Krvko_API.Migrations
                         new
                         {
                             Id = 1,
+                            Aktivna = true,
                             Mesto = "Ljubljana",
                             Naslov = "Šlajmerjeva ulica 6",
                             Naziv = "Zavod RS za transfuzijsko medicino",
@@ -202,6 +215,7 @@ namespace Krvko_API.Migrations
                         new
                         {
                             Id = 2,
+                            Aktivna = true,
                             Mesto = "Maribor",
                             Naslov = "Ljubljanska ulica 5",
                             Naziv = "UKC Maribor – Center za transfuzijsko medicino",
@@ -211,6 +225,7 @@ namespace Krvko_API.Migrations
                         new
                         {
                             Id = 3,
+                            Aktivna = true,
                             Mesto = "Celje",
                             Naslov = "Oblakova ulica 5",
                             Naziv = "Splošna bolnišnica Celje – Oddelek za transfuzijo",
@@ -371,6 +386,23 @@ namespace Krvko_API.Migrations
                     b.ToTable("Zdravnik");
                 });
 
+            modelBuilder.Entity("Models.ZdravnikLokacija", b =>
+                {
+                    b.Property<int>("ZdravnikId")
+                        .HasColumnType("int")
+                        .HasColumnName("TK_Zdravnik");
+
+                    b.Property<int>("LokacijaDarovanjaId")
+                        .HasColumnType("int")
+                        .HasColumnName("TK_Lokacija_darovanja");
+
+                    b.HasKey("ZdravnikId", "LokacijaDarovanjaId");
+
+                    b.HasIndex("LokacijaDarovanjaId");
+
+                    b.ToTable("Zdravnik_lokacija");
+                });
+
             modelBuilder.Entity("Models.ZdravstveniPregled", b =>
                 {
                     b.Property<int>("Id")
@@ -463,11 +495,18 @@ namespace Krvko_API.Migrations
 
             modelBuilder.Entity("Models.Krvodajalec", b =>
                 {
+                    b.HasOne("Models.LokacijaDarovanja", "LokacijaDarovanja")
+                        .WithMany()
+                        .HasForeignKey("LokacijaDarovanjaId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
                     b.HasOne("Models.Uporabnik", "Uporabnik")
                         .WithOne("Krvodajalec")
                         .HasForeignKey("Models.Krvodajalec", "UporabnikId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+
+                    b.Navigation("LokacijaDarovanja");
 
                     b.Navigation("Uporabnik");
                 });
@@ -518,6 +557,25 @@ namespace Krvko_API.Migrations
                         .IsRequired();
 
                     b.Navigation("Uporabnik");
+                });
+
+            modelBuilder.Entity("Models.ZdravnikLokacija", b =>
+                {
+                    b.HasOne("Models.LokacijaDarovanja", "LokacijaDarovanja")
+                        .WithMany()
+                        .HasForeignKey("LokacijaDarovanjaId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Models.Zdravnik", "Zdravnik")
+                        .WithMany("ZdravnikLokacije")
+                        .HasForeignKey("ZdravnikId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("LokacijaDarovanja");
+
+                    b.Navigation("Zdravnik");
                 });
 
             modelBuilder.Entity("Models.ZdravstveniPregled", b =>
@@ -579,6 +637,8 @@ namespace Krvko_API.Migrations
                     b.Navigation("Pregledi");
 
                     b.Navigation("Termini");
+
+                    b.Navigation("ZdravnikLokacije");
                 });
 #pragma warning restore 612, 618
         }
