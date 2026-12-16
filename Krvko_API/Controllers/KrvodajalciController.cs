@@ -4,6 +4,7 @@ using Krvko_API.Skupno;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using System.Globalization;
 using Models;
 
 namespace Krvko_API.Controllers;
@@ -148,5 +149,89 @@ public class KrvodajalciController : ControllerBase
         krvodajalec.Telefon = dto.Telefon.Trim();
         await _db.SaveChangesAsync();
         return NoContent();   // 204
+    }
+
+    // #11 Izbira lokacije darovanja
+    // PUT /api/krvodajalci/5/lokacija   telo: { "lokacijaId": 2 }
+    [HttpPut("{id:int}/lokacija")]
+    public async Task<IActionResult> IzberiLokacijo(int id, IzbiraLokacijeDto dto)
+    {
+        var krvodajalec = await _db.Krvodajalci.FindAsync(id);
+        if (krvodajalec == null)
+            return NotFound("Krvodajalec ne obstaja.");   // 404
+
+        var lokacija = await _db.Lokacije.FindAsync(dto.LokacijaId!.Value);
+        if (lokacija == null || !lokacija.Aktivna)
+        {
+            ModelState.AddModelError(nameof(dto.LokacijaId), "Lokacija ne obstaja ali ni aktivna.");
+            return ValidationProblem(ModelState);   // 400
+        }
+
+        krvodajalec.LokacijaDarovanjaId = lokacija.Id;   // prepiše prejšnjo izbiro
+        await _db.SaveChangesAsync();
+        return NoContent();   // 204
+    }
+
+    // #11 Prikaz izbrane lokacije
+    // GET /api/krvodajalci/5/lokacija
+    [HttpGet("{id:int}/lokacija")]
+    public async Task<ActionResult<LokacijaDto>> GetIzbranoLokacijo(int id)
+    {
+        var krvodajalec = await _db.Krvodajalci
+            .Include(k => k.LokacijaDarovanja)
+            .FirstOrDefaultAsync(k => k.Id == id);
+
+        if (krvodajalec == null)
+            return NotFound("Krvodajalec ne obstaja.");   // 404
+
+        var l = krvodajalec.LokacijaDarovanja;
+        if (l == null)
+            return NotFound("Krvodajalec še nima izbrane lokacije.");   // 404
+
+        return Ok(new LokacijaDto(l.Id, l.Naziv, l.Naslov, l.Mesto, l.Regija, l.Prostor));   // 200
+    }
+
+    // #15 Preverjanje pogojev za darovanje
+    // GET /api/krvodajalci/5/pogoji
+    // Pravila: starost MinStarost–65 let, razmik od zadnjega darovanja 3 mesece (M) / 4 mesece (Ž)
+    [HttpGet("{id:int}/pogoji")]
+    public async Task<ActionResult<PogojiDarovanjaDto>> PreveriPogoje(int id)
+    {
+        var krvodajalec = await _db.Krvodajalci.FindAsync(id);
+        if (krvodajalec == null)
+            return NotFound("Krvodajalec ne obstaja.");   // 404
+
+        const int maxStarost = 65;
+        var zdaj = DateTime.UtcNow;
+        var razlogi = new List<string>();
+
+        // Starost
+        var danes = DateOnly.FromDateTime(zdaj);
+        var starost = danes.Year - krvodajalec.DatumRojstva.Year;
+        if (krvodajalec.DatumRojstva > danes.AddYears(-starost))
+            starost--;
+
+        if (starost < Pravila.MinStarost)
+            razlogi.Add($"Krvodajalec mora biti star vsaj {Pravila.MinStarost} let.");
+        else if (starost > maxStarost)
+            razlogi.Add($"Krvodajalec ne sme biti starejši od {maxStarost} let.");
+
+        // Zadnje OPRAVLJENO darovanje. Cast na (DateTime?), da Max nad praznim seznamom vrne null.
+        var zadnje = await _db.Darovanja
+            .Where(d => d.KrvodajalecId == id && d.Status == StatusiDarovanja.Opravljeno)
+            .MaxAsync(d => (DateTime?)d.Termin.DatumCasDogodka);
+
+        DateTime? naslednje = null;
+        if (zadnje != null)
+        {
+            var razmik = krvodajalec.Spol == "Z" ? 4 : 3;   // meseci
+            naslednje = zadnje.Value.AddMonths(razmik);
+
+            if (zdaj < naslednje)
+                razlogi.Add($"Od zadnjega darovanja še ni minilo {razmik} mesecev. " +
+                            $"Naslednje darovanje je mogoče od {naslednje.Value.ToString("d. M. yyyy", CultureInfo.InvariantCulture)}.");
+        }
+
+        return Ok(new PogojiDarovanjaDto(razlogi.Count == 0, starost, zadnje, naslednje, razlogi));   // 200
     }
 }
