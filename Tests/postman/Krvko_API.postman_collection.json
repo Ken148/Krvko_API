@@ -3761,6 +3761,613 @@
           ]
         }
       ]
+    },
+    {
+      "name": "23 Pregled obvestil",
+      "item": [
+        {
+          "name": "Priprava: nov krvodajalec",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/registracija",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "registracija"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{obvEmail}}\",\n  \"geslo\": \"{{geslo}}\",\n  \"ime\": \"Olga\",\n  \"priimek\": \"Obveščena\",\n  \"telefon\": \"+386 31 444 555\",\n  \"spol\": \"Z\",\n  \"datumRojstva\": \"1988-03-21\",\n  \"krvnaSkupina\": \"A-\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set(\"obvEmail\", \"olga.\" + Date.now() + \"@krvko.si\");"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 201 Created\", function () {",
+                  "    pm.response.to.have.status(201);",
+                  "});",
+                  "const d = pm.response.json();",
+                  "pm.collectionVariables.set(\"obvUporabnikId\", d.uporabnikId);",
+                  "pm.collectionVariables.set(\"obvToken\", d.zeton);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Preveri z uporabnikom brez obvestil (prazen seznam)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/obvestila",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "obvestila"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{obvToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 200 OK\", function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test(\"Vrne prazen seznam\", function () {",
+                  "    pm.expect(pm.response.json()).to.eql([]);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Priprava: prvo obvestilo",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/obvestila",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "obvestila"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"uporabnikId\": {{obvUporabnikId}},\n  \"vsebina\": \"Prvo obvestilo\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 201 Created\", function () {",
+                  "    pm.response.to.have.status(201);",
+                  "});",
+                  "pm.collectionVariables.set(\"obvPrvoId\", pm.response.json().id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Priprava: drugo obvestilo",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/obvestila",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "obvestila"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"uporabnikId\": {{obvUporabnikId}},\n  \"vsebina\": \"Drugo obvestilo\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 201 Created\", function () {",
+                  "    pm.response.to.have.status(201);",
+                  "});",
+                  "pm.collectionVariables.set(\"obvDrugoId\", pm.response.json().id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Priprava: tretje obvestilo",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/obvestila",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "obvestila"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"uporabnikId\": {{obvUporabnikId}},\n  \"vsebina\": \"Tretje obvestilo\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 201 Created\", function () {",
+                  "    pm.response.to.have.status(201);",
+                  "});",
+                  "pm.collectionVariables.set(\"obvTretjeId\", pm.response.json().id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Preveri z uporabnikom z več obvestili (razvrščena po datumu)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/obvestila",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "obvestila"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{obvToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 200 OK\", function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "const seznam = pm.response.json();",
+                  "pm.test(\"Vrne vsa tri obvestila\", function () {",
+                  "    pm.expect(seznam.length).to.eql(3);",
+                  "});",
+                  "pm.test(\"Najnovejše je prvo\", function () {",
+                  "    pm.expect(seznam.map(o => o.vsebina)).to.eql([\"Tretje obvestilo\", \"Drugo obvestilo\", \"Prvo obvestilo\"]);",
+                  "});",
+                  "pm.test(\"Datumi padajo\", function () {",
+                  "    for (let i = 1; i < seznam.length; i++) {",
+                  "        pm.expect(new Date(seznam[i - 1].poslanoOb) >= new Date(seznam[i].poslanoOb)).to.be.true;",
+                  "    }",
+                  "});",
+                  "pm.test(\"Nova obvestila so neprebrana\", function () {",
+                  "    pm.expect(seznam.every(o => o.prebrano === false)).to.be.true;",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Preveri z označitvijo obvestila kot prebranega",
+          "request": {
+            "method": "PUT",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/obvestila/{{obvPrvoId}}/prebrano",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "obvestila",
+                "{{obvPrvoId}}",
+                "prebrano"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{obvToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 204 No Content\", function () {",
+                  "    pm.response.to.have.status(204);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Preveri, da je obvestilo označeno kot prebrano",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/obvestila",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "obvestila"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{obvToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 200 OK\", function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "const seznam = pm.response.json();",
+                  "const prvo = seznam.find(o => o.id == pm.collectionVariables.get(\"obvPrvoId\"));",
+                  "pm.test(\"Označeno obvestilo je prebrano, ostali ne\", function () {",
+                  "    pm.expect(prvo.prebrano).to.be.true;",
+                  "    pm.expect(seznam.filter(o => o.prebrano).length).to.eql(1);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Preveri filter neprebranih obvestil",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/obvestila?prebrano=false",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "obvestila"
+              ],
+              "query": [
+                {
+                  "key": "prebrano",
+                  "value": "false"
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{obvToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 200 OK\", function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test(\"Vrne samo neprebrana\", function () {",
+                  "    pm.expect(pm.response.json().map(o => o.vsebina)).to.eql([\"Tretje obvestilo\", \"Drugo obvestilo\"]);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Preveri označitev tujega obvestila (zavrnitev)",
+          "request": {
+            "method": "PUT",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/obvestila/{{obvDrugoId}}/prebrano",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "obvestila",
+                "{{obvDrugoId}}",
+                "prebrano"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{krvodajalecToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Drug krvodajalec (iz mape 1) poskusi označiti obvestilo, ki ni njegovo → 403 Forbidden."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 403 Forbidden\", function () {",
+                  "    pm.response.to.have.status(403);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Preveri označitev neobstoječega obvestila (zavrnitev)",
+          "request": {
+            "method": "PUT",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/obvestila/999999/prebrano",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "obvestila",
+                "999999",
+                "prebrano"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{obvToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 404 Not Found\", function () {",
+                  "    pm.response.to.have.status(404);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Preveri pošiljanje obvestila brez vloge admina (zavrnitev)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/obvestila",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "obvestila"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"uporabnikId\": {{obvUporabnikId}},\n  \"vsebina\": \"Ne bi smelo uspeti\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{obvToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 403 Forbidden\", function () {",
+                  "    pm.response.to.have.status(403);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Preveri pregled obvestil brez prijave (zavrnitev)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/obvestila",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "obvestila"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 401 Unauthorized\", function () {",
+                  "    pm.response.to.have.status(401);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
     }
   ],
   "auth": {
@@ -3876,6 +4483,30 @@
     },
     {
       "key": "darDatumStar",
+      "value": ""
+    },
+    {
+      "key": "obvEmail",
+      "value": ""
+    },
+    {
+      "key": "obvUporabnikId",
+      "value": ""
+    },
+    {
+      "key": "obvToken",
+      "value": ""
+    },
+    {
+      "key": "obvPrvoId",
+      "value": ""
+    },
+    {
+      "key": "obvDrugoId",
+      "value": ""
+    },
+    {
+      "key": "obvTretjeId",
       "value": ""
     }
   ]
