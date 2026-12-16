@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using Krvko_API.Data;
 using Krvko_API.Skupno;
 using Microsoft.AspNetCore.Http;
@@ -46,6 +47,18 @@ public static class TestnaPomoc
         {
             HttpContext = new DefaultHttpContext { RequestServices = storitve.BuildServiceProvider() }
         };
+        return controller;
+    }
+
+    public static T Prijavi<T>(T controller, int uporabnikId, string vloga) where T : ControllerBase
+    {
+        var identiteta = new ClaimsIdentity(new[]
+        {
+            new Claim(ZetonPolja.UporabnikId, uporabnikId.ToString()),
+            new Claim(ZetonPolja.Vloga, vloga)
+        }, "Test", ZetonPolja.Email, ZetonPolja.Vloga);
+
+        controller.ControllerContext.HttpContext.User = new ClaimsPrincipal(identiteta);
         return controller;
     }
 

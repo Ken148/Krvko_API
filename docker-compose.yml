@@ -1,0 +1,48 @@
+name: krvko-test
+
+services:
+
+  mysql:
+    image: mysql:8.4
+    environment:
+      MYSQL_ROOT_PASSWORD: ci_geslo123
+      MYSQL_DATABASE: krvko
+    ports:
+      - "3308:3306"
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-uroot", "-pci_geslo123", "--silent"]
+      interval: 3s
+      timeout: 5s
+      retries: 30
+
+  api:
+    build:
+      context: .
+      dockerfile: Krvko_API/Dockerfile
+    image: krvko_api:lokalno
+    depends_on:
+      mysql:
+        condition: service_healthy
+    environment:
+      ConnectionStrings__KrvkoDb: "Server=mysql;Port=3306;Database=krvko;User=root;Password=ci_geslo123;AllowPublicKeyRetrieval=True;"
+      Jwt__Kljuc: "ci-testni-kljuc-za-zetone-samo-v-cevovodu-1234567890"
+      Admin__Email: "admin@krvko.si"
+      Admin__Geslo: "Admin123"
+    ports:
+      - "8080:8080"
+
+  newman:
+    image: postman/newman:6-alpine
+    profiles: ["test"]
+    depends_on:
+      - api
+    volumes:
+      - ./Tests/postman:/etc/newman:ro
+      - ./TestResults/newman:/rezultati
+    command: >
+      run Krvko_API.postman_collection.json
+      --env-var baseUrl=http://api:8080
+      --env-var adminEmail=admin@krvko.si
+      --env-var adminGeslo=Admin123
+      --reporters cli,junit
+      --reporter-junit-export /rezultati/newman-results.xml

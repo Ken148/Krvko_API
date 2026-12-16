@@ -135,6 +135,9 @@ public class LokacijeController : ControllerBase
         if (await _db.Termini.AnyAsync(t => t.LokacijaDarovanjaId == id))
             return Conflict("Lokacija ima termine, zato je ni mogoče izbrisati.");   // 409
 
+        if (await _db.Darovanja.AnyAsync(d => d.LokacijaDarovanjaId == id))
+            return Conflict("Na lokaciji so zabeležena darovanja, zato je ni mogoče izbrisati.");
+
         _db.Lokacije.Remove(lokacija);
         await _db.SaveChangesAsync();
         return NoContent();   // 204

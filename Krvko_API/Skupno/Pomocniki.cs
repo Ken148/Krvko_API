@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using Microsoft.AspNetCore.Identity;
 using Models;
 
@@ -22,6 +23,11 @@ public static class Pomocniki
     // E-pošto poenotimo (brez presledkov, male črke), da "Ana@X.si" in "ana@x.si" štejeta kot isti naslov
     public static string NormalizirajEmail(string email)
         => email.Trim().ToLowerInvariant();
+
+    public static int? IdUporabnika(ClaimsPrincipal uporabnik)
+        => int.TryParse(uporabnik.FindFirst(ZetonPolja.UporabnikId)?.Value, out var id) ? id : null;
+
+    public static DateOnly Danes() => DateOnly.FromDateTime(DateTime.UtcNow);
 
     // Starost v dopolnjenih letih na današnji dan
     public static int IzracunajStarost(DateOnly datumRojstva)

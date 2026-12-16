@@ -64,9 +64,17 @@ namespace Krvko_API.Migrations
 
                     MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("Id"));
 
+                    b.Property<DateOnly?>("DatumDarovanja")
+                        .HasColumnType("date")
+                        .HasColumnName("datum_darovanja");
+
                     b.Property<int>("KrvodajalecId")
                         .HasColumnType("int")
                         .HasColumnName("TK_Krvodajalec");
+
+                    b.Property<int?>("LokacijaDarovanjaId")
+                        .HasColumnType("int")
+                        .HasColumnName("TK_Lokacija_darovanja");
 
                     b.Property<int?>("PotrdilZdravnikId")
                         .HasColumnType("int")
@@ -81,17 +89,20 @@ namespace Krvko_API.Migrations
                         .HasColumnType("enum('rezervirano','opravljeno','preklicano')")
                         .HasColumnName("status");
 
-                    b.Property<int>("TerminId")
+                    b.Property<int?>("TerminId")
                         .HasColumnType("int")
                         .HasColumnName("TK_Termin");
 
                     b.HasKey("Id");
 
-                    b.HasIndex("KrvodajalecId");
+                    b.HasIndex("LokacijaDarovanjaId");
 
                     b.HasIndex("PotrdilZdravnikId");
 
                     b.HasIndex("TerminId");
+
+                    b.HasIndex("KrvodajalecId", "DatumDarovanja")
+                        .IsUnique();
 
                     b.ToTable("Darovanje");
                 });
@@ -443,6 +454,11 @@ namespace Krvko_API.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
+                    b.HasOne("Models.LokacijaDarovanja", "LokacijaDarovanja")
+                        .WithMany("Darovanja")
+                        .HasForeignKey("LokacijaDarovanjaId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("Models.Zdravnik", "PotrdilZdravnik")
                         .WithMany("PotrjenaDarovanja")
                         .HasForeignKey("PotrdilZdravnikId")
@@ -450,11 +466,11 @@ namespace Krvko_API.Migrations
 
                     b.HasOne("Models.Termin", "Termin")
                         .WithMany("Darovanja")
-                        .HasForeignKey("TerminId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+                        .HasForeignKey("TerminId");
 
                     b.Navigation("Krvodajalec");
+
+                    b.Navigation("LokacijaDarovanja");
 
                     b.Navigation("PotrdilZdravnik");
 
@@ -551,6 +567,8 @@ namespace Krvko_API.Migrations
 
             modelBuilder.Entity("Models.LokacijaDarovanja", b =>
                 {
+                    b.Navigation("Darovanja");
+
                     b.Navigation("Termini");
                 });
 

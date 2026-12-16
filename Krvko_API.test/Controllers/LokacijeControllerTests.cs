@@ -154,4 +154,21 @@ public class LokacijeControllerTests
         Assert.AreEqual(409, Status(await _controller.Izbrisi(lokacija.Id)));
         Assert.AreEqual(1, await _db.Lokacije.CountAsync());
     }
+
+    [TestMethod]
+    public async Task Test_Izbrisi_LokacijaZZabelezenimiDarovanji_VrneConflict()
+    {
+        var lokacija = DodajLokacijo(_db);
+        _db.Darovanja.Add(new Models.Darovanje
+        {
+            KrvodajalecId = DodajKrvodajalca(_db).Id,
+            DatumDarovanja = new DateOnly(2026, 1, 15),
+            LokacijaDarovanjaId = lokacija.Id,
+            Status = Models.StatusiDarovanja.Opravljeno
+        });
+        _db.SaveChanges();
+
+        Assert.AreEqual(409, Status(await _controller.Izbrisi(lokacija.Id)));
+        Assert.AreEqual(1, await _db.Lokacije.CountAsync());
+    }
 }

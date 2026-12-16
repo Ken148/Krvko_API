@@ -3152,6 +3152,615 @@
           ]
         }
       ]
+    },
+    {
+      "name": "21 Zapis novega darovanja",
+      "item": [
+        {
+          "name": "Priprava: nov krvodajalec",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/registracija",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "registracija"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{darEmail}}\",\n  \"geslo\": \"{{geslo}}\",\n  \"ime\": \"Darja\",\n  \"priimek\": \"Darovalka\",\n  \"telefon\": \"+386 41 222 333\",\n  \"spol\": \"Z\",\n  \"datumRojstva\": \"1990-05-10\",\n  \"krvnaSkupina\": \"0+\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "description": "Svež krvodajalec brez darovanj, da so testi neodvisni od prejšnjih map."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set(\"darEmail\", \"darja.\" + Date.now() + \"@krvko.si\");"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 201 Created\", function () {",
+                  "    pm.response.to.have.status(201);",
+                  "});",
+                  "const d = pm.response.json();",
+                  "pm.collectionVariables.set(\"darKrvodajalecId\", d.krvodajalecId);",
+                  "pm.collectionVariables.set(\"darToken\", d.zeton);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Priprava: lokacija darovanja",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/lokacije",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "lokacije"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"naziv\": \"Lokacija za darovanja {{ts}}\",\n  \"naslov\": \"Bleiweisova cesta 1\",\n  \"mesto\": \"Kranj\",\n  \"regija\": \"Gorenjska\",\n  \"prostor\": null\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 201 Created\", function () {",
+                  "    pm.response.to.have.status(201);",
+                  "});",
+                  "pm.collectionVariables.set(\"darLokacijaId\", pm.response.json().id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Preveri z veljavnim datumom in lokacijo (zapis ustvarjen)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/krvodajalci/{{darKrvodajalecId}}/darovanja",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "krvodajalci",
+                "{{darKrvodajalecId}}",
+                "darovanja"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"datum\": \"{{darDatum}}\",\n  \"lokacijaId\": {{darLokacijaId}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{darToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Krvodajalec zabeleži darovanje pred 30 dnevi na izbrani lokaciji → 201 Created."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const d = new Date();",
+                  "d.setUTCDate(d.getUTCDate() + (-30));",
+                  "pm.collectionVariables.set(\"darDatum\", d.toISOString().slice(0, 10));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 201 Created\", function () {",
+                  "    pm.response.to.have.status(201);",
+                  "});",
+                  "const d = pm.response.json();",
+                  "pm.test(\"Vrne zapisano darovanje\", function () {",
+                  "    pm.expect(d.datum).to.eql(pm.collectionVariables.get(\"darDatum\"));",
+                  "    pm.expect(d.lokacijaId).to.eql(Number(pm.collectionVariables.get(\"darLokacijaId\")));",
+                  "    pm.expect(d.status).to.eql(\"opravljeno\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Preveri, da je darovanje v zgodovini",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/krvodajalci/{{darKrvodajalecId}}/darovanja",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "krvodajalci",
+                "{{darKrvodajalecId}}",
+                "darovanja"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{darToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 200 OK\", function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "const seznam = pm.response.json();",
+                  "pm.test(\"Zgodovina vsebuje zapisano darovanje\", function () {",
+                  "    pm.expect(seznam.length).to.eql(1);",
+                  "    pm.expect(seznam[0].datum).to.eql(pm.collectionVariables.get(\"darDatum\"));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Preveri z datumom v prihodnosti (zavrnitev)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/krvodajalci/{{darKrvodajalecId}}/darovanja",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "krvodajalci",
+                "{{darKrvodajalecId}}",
+                "darovanja"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"datum\": \"{{darDatumPrihodnost}}\",\n  \"lokacijaId\": {{darLokacijaId}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{darToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const d = new Date();",
+                  "d.setUTCDate(d.getUTCDate() + (2));",
+                  "pm.collectionVariables.set(\"darDatumPrihodnost\", d.toISOString().slice(0, 10));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 400 Bad Request\", function () {",
+                  "    pm.response.to.have.status(400);",
+                  "});",
+                  "pm.test(\"Napaka je pri polju Datum\", function () {",
+                  "    pm.expect(pm.response.json().errors).to.have.property(\"Datum\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Preveri s podvojenim zapisom za isti dan (zavrnitev)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/krvodajalci/{{darKrvodajalecId}}/darovanja",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "krvodajalci",
+                "{{darKrvodajalecId}}",
+                "darovanja"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"datum\": \"{{darDatum}}\",\n  \"lokacijaId\": {{darLokacijaId}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{darToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Isti datum kot pri prvem zapisu → 409 Conflict."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 409 Conflict\", function () {",
+                  "    pm.response.to.have.status(409);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Preveri, da podvojen zapis ni shranjen",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/krvodajalci/{{darKrvodajalecId}}/darovanja",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "krvodajalci",
+                "{{darKrvodajalecId}}",
+                "darovanja"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{darToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 200 OK\", function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test(\"V zgodovini je še vedno samo eno darovanje\", function () {",
+                  "    pm.expect(pm.response.json().length).to.eql(1);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Preveri z neobstoječo lokacijo (zavrnitev)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/krvodajalci/{{darKrvodajalecId}}/darovanja",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "krvodajalci",
+                "{{darKrvodajalecId}}",
+                "darovanja"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"datum\": \"{{darDatumStar}}\",\n  \"lokacijaId\": 999999\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{darToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const d = new Date();",
+                  "d.setUTCDate(d.getUTCDate() + (-120));",
+                  "pm.collectionVariables.set(\"darDatumStar\", d.toISOString().slice(0, 10));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 404 Not Found\", function () {",
+                  "    pm.response.to.have.status(404);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Preveri zapis za drugega krvodajalca (zavrnitev)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/krvodajalci/{{darKrvodajalecId}}/darovanja",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "krvodajalci",
+                "{{darKrvodajalecId}}",
+                "darovanja"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"datum\": \"{{darDatumStar}}\",\n  \"lokacijaId\": {{darLokacijaId}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{krvodajalecToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Prijavljen je drug krvodajalec (iz mape 1) → 403 Forbidden."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 403 Forbidden\", function () {",
+                  "    pm.response.to.have.status(403);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Preveri s klicem brez prijave (zavrnitev)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/krvodajalci/{{darKrvodajalecId}}/darovanja",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "krvodajalci",
+                "{{darKrvodajalecId}}",
+                "darovanja"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"datum\": \"{{darDatumStar}}\",\n  \"lokacijaId\": {{darLokacijaId}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 401 Unauthorized\", function () {",
+                  "    pm.response.to.have.status(401);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Preveri brisanje lokacije z zabeleženim darovanjem (zavrnitev)",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/lokacije/{{darLokacijaId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "lokacije",
+                "{{darLokacijaId}}"
+              ]
+            },
+            "description": "Lokacije z zgodovino darovanj ni mogoče izbrisati → 409 Conflict."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 409 Conflict\", function () {",
+                  "    pm.response.to.have.status(409);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
     }
   ],
   "auth": {
@@ -3239,6 +3848,34 @@
     },
     {
       "key": "lokacijaId",
+      "value": ""
+    },
+    {
+      "key": "darEmail",
+      "value": ""
+    },
+    {
+      "key": "darKrvodajalecId",
+      "value": ""
+    },
+    {
+      "key": "darToken",
+      "value": ""
+    },
+    {
+      "key": "darLokacijaId",
+      "value": ""
+    },
+    {
+      "key": "darDatum",
+      "value": ""
+    },
+    {
+      "key": "darDatumPrihodnost",
+      "value": ""
+    },
+    {
+      "key": "darDatumStar",
       "value": ""
     }
   ]

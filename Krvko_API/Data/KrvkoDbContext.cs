@@ -61,6 +61,14 @@ public class KrvkoDbContext : DbContext
             .HasForeignKey(d => d.PotrdilZdravnikId)
             .OnDelete(DeleteBehavior.SetNull);
 
+        modelBuilder.Entity<Darovanje>()
+            .HasOne(d => d.LokacijaDarovanja).WithMany(l => l.Darovanja)
+            .HasForeignKey(d => d.LokacijaDarovanjaId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        modelBuilder.Entity<Darovanje>()
+            .HasIndex(d => new { d.KrvodajalecId, d.DatumDarovanja }).IsUnique();
+
         // ---------- Zdravstveni pregled ----------
         // Vsako darovanje ima največ en zdravstveni pregled (1:1)
         modelBuilder.Entity<Darovanje>()

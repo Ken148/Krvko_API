@@ -32,4 +32,5 @@ public class LokacijaDarovanja
     public string? Prostor { get; set; }
 
     public ICollection<Termin> Termini { get; set; } = new List<Termin>();
+    public ICollection<Darovanje> Darovanja { get; set; } = new List<Darovanje>();
 }
