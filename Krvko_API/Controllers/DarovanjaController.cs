@@ -107,6 +107,48 @@ public class DarovanjaController : ControllerBase
         return CreatedAtAction(nameof(GetAll), new { krvodajalecId }, rezultat);
     }
 
+    [HttpGet("~/api/krvodajalci/{krvodajalecId:int}/naslednje-darovanje")]
+    public async Task<ActionResult<NaslednjeDarovanjeDto>> NaslednjeDarovanje(int krvodajalecId)
+    {
+        var krvodajalec = await _db.Krvodajalci.FindAsync(krvodajalecId);
+        if (krvodajalec == null)
+            return NotFound("Krvodajalec ne obstaja.");
+
+        if (!SmeDostopati(krvodajalec))
+            return StatusCode(StatusCodes.Status403Forbidden, "Dostop je dovoljen samo do lastnih podatkov.");
+
+        var opravljena = await _db.Darovanja
+            .Where(d => d.KrvodajalecId == krvodajalecId && d.Status == StatusiDarovanja.Opravljeno)
+            .Select(d => new
+            {
+                d.DatumDarovanja,
+                TerminCas = d.Termin != null ? d.Termin.DatumCasDogodka : (DateTime?)null
+            })
+            .ToListAsync();
+
+        var datumi = opravljena
+            .Where(z => z.DatumDarovanja != null || z.TerminCas != null)
+            .Select(z => z.DatumDarovanja ?? DateOnly.FromDateTime(z.TerminCas!.Value))
+            .ToList();
+
+        if (datumi.Count == 0)
+            return Ok(new NaslednjeDarovanjeDto(krvodajalecId, null, null, true, 0, 0));
+
+        var zadnje = datumi.Max();
+        var razmik = krvodajalec.Spol == "Z" ? Pravila.RazmikMeseciZenske : Pravila.RazmikMeseciMoski;
+        var naslednje = zadnje.AddMonths(razmik);
+
+        var zdaj = DateTime.UtcNow;
+        var preostaleSekunde = (long)Math.Ceiling((naslednje.ToDateTime(TimeOnly.MinValue) - zdaj).TotalSeconds);
+        if (preostaleSekunde < 0)
+            preostaleSekunde = 0;
+
+        var preostaliDnevi = Math.Max(0, naslednje.DayNumber - DateOnly.FromDateTime(zdaj).DayNumber);
+
+        return Ok(new NaslednjeDarovanjeDto(krvodajalecId, zadnje, naslednje,
+            preostaleSekunde == 0, preostaliDnevi, preostaleSekunde));
+    }
+
     private bool SmeDostopati(Krvodajalec krvodajalec)
         => User.IsInRole(Vloge.Admin) || Pomocniki.IdUporabnika(User) == krvodajalec.UporabnikId;
 }

@@ -10,6 +10,15 @@ public record DarovanjeZapisDto(
     int? LokacijaId
 );
 
+public record NaslednjeDarovanjeDto(
+    int KrvodajalecId,
+    DateOnly? ZadnjeDarovanje,
+    DateOnly? NaslednjeMozno,
+    bool LahkoDaruje,
+    int PreostaliDnevi,
+    long PreostaleSekunde
+);
+
 public record DarovanjeDto(
     int Id,
     int KrvodajalecId,

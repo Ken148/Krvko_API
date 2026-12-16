@@ -205,6 +205,115 @@ public class DarovanjaControllerTests
     }
 
     [TestMethod]
+    public async Task Test_NaslednjeDarovanje_NedavnoDarovanje_PreostaliCasVeckotNic()
+    {
+        var datum = Danes.AddDays(-10);
+        await _controller.Zapisi(_krvodajalec.Id, Zapis(datum));
+
+        var rezultat = await _controller.NaslednjeDarovanje(_krvodajalec.Id);
+
+        Assert.AreEqual(200, Status(rezultat));
+        var dto = Vsebina(rezultat);
+        Assert.AreEqual(datum, dto.ZadnjeDarovanje);
+        Assert.AreEqual(datum.AddMonths(4), dto.NaslednjeMozno);
+        Assert.IsFalse(dto.LahkoDaruje);
+        Assert.IsTrue(dto.PreostaleSekunde > 0);
+        Assert.AreEqual(datum.AddMonths(4).DayNumber - Danes.DayNumber, dto.PreostaliDnevi);
+    }
+
+    [TestMethod]
+    public async Task Test_NaslednjeDarovanje_MoskiKrvodajalec_RazmikTriMeseci()
+    {
+        _krvodajalec.Spol = "M";
+        _db.SaveChanges();
+        var datum = Danes.AddDays(-10);
+        await _controller.Zapisi(_krvodajalec.Id, Zapis(datum));
+
+        var dto = Vsebina(await _controller.NaslednjeDarovanje(_krvodajalec.Id));
+
+        Assert.AreEqual(datum.AddMonths(3), dto.NaslednjeMozno);
+    }
+
+    [TestMethod]
+    public async Task Test_NaslednjeDarovanje_LahkoDarujeTakoj_CasNic()
+    {
+        var datum = Danes.AddMonths(-6);
+        await _controller.Zapisi(_krvodajalec.Id, Zapis(datum));
+
+        var dto = Vsebina(await _controller.NaslednjeDarovanje(_krvodajalec.Id));
+
+        Assert.IsTrue(dto.LahkoDaruje);
+        Assert.AreEqual(0, dto.PreostaliDnevi);
+        Assert.AreEqual(0L, dto.PreostaleSekunde);
+        Assert.AreEqual(datum, dto.ZadnjeDarovanje);
+    }
+
+    [TestMethod]
+    public async Task Test_NaslednjeDarovanje_BrezDarovanj_LahkoDarujeCasNic()
+    {
+        var rezultat = await _controller.NaslednjeDarovanje(_krvodajalec.Id);
+
+        Assert.AreEqual(200, Status(rezultat));
+        var dto = Vsebina(rezultat);
+        Assert.IsTrue(dto.LahkoDaruje);
+        Assert.IsNull(dto.ZadnjeDarovanje);
+        Assert.IsNull(dto.NaslednjeMozno);
+        Assert.AreEqual(0, dto.PreostaliDnevi);
+        Assert.AreEqual(0L, dto.PreostaleSekunde);
+    }
+
+    [TestMethod]
+    public async Task Test_NaslednjeDarovanje_UpostevaZadnjeDarovanje()
+    {
+        await _controller.Zapisi(_krvodajalec.Id, Zapis(Danes.AddMonths(-8)));
+        await _controller.Zapisi(_krvodajalec.Id, Zapis(Danes.AddDays(-5)));
+        await _controller.Zapisi(_krvodajalec.Id, Zapis(Danes.AddMonths(-14)));
+
+        var dto = Vsebina(await _controller.NaslednjeDarovanje(_krvodajalec.Id));
+
+        Assert.AreEqual(Danes.AddDays(-5), dto.ZadnjeDarovanje);
+        Assert.IsFalse(dto.LahkoDaruje);
+    }
+
+    [TestMethod]
+    public async Task Test_NaslednjeDarovanje_DarovanjePrekoTermina_Uposteva()
+    {
+        var kdaj = DateTime.UtcNow.AddDays(-7);
+        DodajDarovanjePrekoTermina(kdaj);
+
+        var dto = Vsebina(await _controller.NaslednjeDarovanje(_krvodajalec.Id));
+
+        Assert.AreEqual(DateOnly.FromDateTime(kdaj), dto.ZadnjeDarovanje);
+        Assert.IsFalse(dto.LahkoDaruje);
+    }
+
+    [TestMethod]
+    public async Task Test_NaslednjeDarovanje_RezervacijaInPreklic_NeStejeta()
+    {
+        DodajDarovanjePrekoTermina(DateTime.UtcNow.AddDays(-3), StatusiDarovanja.Preklicano);
+        DodajDarovanjePrekoTermina(DateTime.UtcNow.AddDays(5), StatusiDarovanja.Rezervirano);
+
+        var dto = Vsebina(await _controller.NaslednjeDarovanje(_krvodajalec.Id));
+
+        Assert.IsTrue(dto.LahkoDaruje);
+        Assert.IsNull(dto.ZadnjeDarovanje);
+    }
+
+    [TestMethod]
+    public async Task Test_NaslednjeDarovanje_TujKrvodajalec_VrneForbidden()
+    {
+        var drug = DodajKrvodajalca(_db, email: "miha@krvko.si", ime: "Miha");
+
+        Assert.AreEqual(403, Status(await _controller.NaslednjeDarovanje(drug.Id)));
+    }
+
+    [TestMethod]
+    public async Task Test_NaslednjeDarovanje_NeobstojecKrvodajalec_VrneNotFound()
+    {
+        Assert.AreEqual(404, Status(await _controller.NaslednjeDarovanje(999)));
+    }
+
+    [TestMethod]
     public void Test_DarovanjaController_DovoljenKrvodajalcuInAdminu()
     {
         var vloge = typeof(DarovanjaController).GetCustomAttribute<AuthorizeAttribute>()?.Roles;
