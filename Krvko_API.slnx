@@ -1,3 +1,4 @@
 <Solution>
   <Project Path="Krvko_API/Krvko_API.csproj" />
+  <Project Path="Krvko_API.test/Krvko_API.test.csproj" />
 </Solution>

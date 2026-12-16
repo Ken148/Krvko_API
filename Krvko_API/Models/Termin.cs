@@ -20,6 +20,7 @@ public class Termin
     public DateTime DatumCasDogodka { get; set; }
 
     [Column("prosta_mesta")]
+    [ConcurrencyCheck]
     public int ProstaMesta { get; set; }
 
     [ForeignKey(nameof(ZdravnikId))]
