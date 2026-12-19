@@ -39,6 +39,13 @@ public class Krvodajalec
     [Column("TK_Uporabnik")]
     public int UporabnikId { get; set; }
 
+    // #11 – privzeta lokacija darovanja
+    [Column("TK_Lokacija_darovanja")]
+    public int? LokacijaDarovanjaId { get; set; }
+
+    [ForeignKey(nameof(LokacijaDarovanjaId))]
+    public LokacijaDarovanja? LokacijaDarovanja { get; set; }
+
     [ForeignKey(nameof(UporabnikId))]
     public Uporabnik Uporabnik { get; set; } = null!;
 
