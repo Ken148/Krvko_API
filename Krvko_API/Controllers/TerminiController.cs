@@ -270,8 +270,33 @@ public class TerminiController : ControllerBase
 
         return StatusCode(StatusCodes.Status201Created,
             new RezervacijaDto(darovanje.Id, id, termin.DatumCasDogodka, darovanje.Status));
-    }   
+    }
 
+    // #19 Pregled rezervacij na terminu: zdravnik vidi, koga pričakovati, in id-je za potrditev
+    // GET /api/termini/12/rezervacije
+    // lasten termin → 200, tuj termin → 403, neobstoječ → 404 (odjavljene rezervacije niso v seznamu)
+    [Authorize(Roles = Vloge.Zdravnik)]
+    [HttpGet("{id:int}/rezervacije")]
+    public async Task<ActionResult<List<RezervacijaPregledDto>>> Rezervacije(int id)
+    {
+        var zdravnik = await TrenutniZdravnikAsync();
+        if (zdravnik == null)
+            return StatusCode(StatusCodes.Status403Forbidden, "Zdravnik ni najden.");
 
+        var termin = await _db.Termini.FindAsync(id);
+        if (termin == null)
+            return NotFound("Termin ne obstaja.");
 
+        if (termin.ZdravnikId != zdravnik.Id)
+            return StatusCode(StatusCodes.Status403Forbidden, "Tega termina ne vodite.");
+
+        var seznam = await _db.Darovanja
+            .Where(d => d.TerminId == id && d.Status != StatusiDarovanja.Preklicano)
+            .OrderBy(d => d.Krvodajalec.Priimek).ThenBy(d => d.Krvodajalec.Ime)
+            .Select(d => new RezervacijaPregledDto(d.Id, d.KrvodajalecId, d.Krvodajalec.Ime,
+                d.Krvodajalec.Priimek, d.Krvodajalec.KrvnaSkupina, d.Status, d.PotrjenoOb != null, d.PotrjenoOb))
+            .ToListAsync();
+
+        return Ok(seznam);
+    }
 }

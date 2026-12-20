@@ -21,6 +21,11 @@ public class Darovanje
     public string Status { get; set; } = StatusiDarovanja.Rezervirano;
 
     // SPREMENJENO: DateTime? – rezervirano darovanje še nima izdanega potrdila
+    // #19 Zdravnik je rezervacijo potrdil (null = še ni potrjena)
+    [Column("potrjeno_ob")]
+    public DateTime? PotrjenoOb { get; set; }
+
+    // SPREMENJENO: DateTime? – rezervirano darovanje še nima izdanega potrdila
     [Column("potrdilo_izdano_ob")]
     public DateTime? PotrdiloIzdanoOb { get; set; }
 

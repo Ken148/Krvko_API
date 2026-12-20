@@ -1,5 +1,6 @@
 ﻿using Krvko_API.Controllers;
 using Krvko_API.Data;
+using Krvko_API.Dtos;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 using Models;
@@ -133,5 +134,52 @@ public class TerminiControllerTests
         Assert.AreEqual(0, termin.ProstaMesta);
         // Števila darovanj tu ne preverjamo: baza InMemory nima transakcij,
         // zato neuspelega shranjevanja ne razveljavi v celoti (MySQL ga).
+    }
+
+    // ---------- #19 Pregled rezervacij na terminu (zdravnik) ----------
+
+    private void PrijaviZdravnika(Zdravnik z)
+        => _controller.HttpContext.User = new ClaimsPrincipal(new ClaimsIdentity(
+            new[] { new Claim("sub", z.UporabnikId.ToString()) }, "test"));
+
+    [TestMethod]
+    public async Task Test_Rezervacije_LastenTermin_VrneSamoAktivne()
+    {
+        var zdravnik = DodajZdravnika(_db);
+        var termin = DodajTermin(_db, zdravnik, DodajLokacijo(_db), DateTime.UtcNow.AddDays(7), 3);
+        var bor = DodajKrvodajalca(_db, "bor@krvko.si", "Bor");
+        _db.Darovanja.Add(new Darovanje { KrvodajalecId = _ana.Id, TerminId = termin.Id });
+        _db.Darovanja.Add(new Darovanje { KrvodajalecId = bor.Id, TerminId = termin.Id, Status = StatusiDarovanja.Preklicano });
+        _db.SaveChanges();
+        PrijaviZdravnika(zdravnik);
+
+        var rezultat = await _controller.Rezervacije(termin.Id);
+
+        Assert.AreEqual(StatusCodes.Status200OK, Status(rezultat));
+        var seznam = Vsebina(rezultat);
+        Assert.AreEqual(1, seznam.Count);
+        Assert.AreEqual(_ana.Id, seznam[0].KrvodajalecId);
+        Assert.IsFalse(seznam[0].Potrjena);
+    }
+
+    [TestMethod]
+    public async Task Test_Rezervacije_TujTermin_Zavrne()
+    {
+        var termin = DodajTermin(_db, DodajZdravnika(_db), DodajLokacijo(_db), DateTime.UtcNow.AddDays(7), 3);
+        PrijaviZdravnika(DodajZdravnika(_db, "drugi@krvko.si", "LIC-2"));
+
+        var rezultat = await _controller.Rezervacije(termin.Id);
+
+        Assert.AreEqual(StatusCodes.Status403Forbidden, Status(rezultat));
+    }
+
+    [TestMethod]
+    public async Task Test_Rezervacije_NeobstojecTermin_Vrne404()
+    {
+        PrijaviZdravnika(DodajZdravnika(_db));
+
+        var rezultat = await _controller.Rezervacije(999);
+
+        Assert.AreEqual(StatusCodes.Status404NotFound, Status(rezultat));
     }
 }
