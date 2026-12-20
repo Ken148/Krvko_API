@@ -31,6 +31,11 @@ public class LokacijaDarovanja
     [Column("prostor")]
     public string? Prostor { get; set; }
 
+    // #11 – ali je lokacija na voljo za izbiro in rezervacije
+    [Required]
+    [Column("aktivna")]
+    public bool Aktivna { get; set; } = true;
+
     public ICollection<Termin> Termini { get; set; } = new List<Termin>();
     public ICollection<Darovanje> Darovanja { get; set; } = new List<Darovanje>();
 }

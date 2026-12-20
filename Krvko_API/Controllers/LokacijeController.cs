@@ -29,7 +29,7 @@ public class LokacijeController : ControllerBase
     public async Task<ActionResult<List<LokacijaDto>>> Isci(
         [FromQuery] string? iskanje, [FromQuery] string? mesto, [FromQuery] string? regija)
     {
-        var query = _db.Lokacije.AsQueryable();
+        var query = _db.Lokacije.Where(l => l.Aktivna);
 
         // Contains se prevede v SQL LIKE '%...%'. MySQL privzeto ne loči velikih in malih črk.
         if (!string.IsNullOrWhiteSpace(iskanje))
@@ -50,6 +50,34 @@ public class LokacijeController : ControllerBase
         return Ok(lokacije);   // 200 (lahko prazen seznam – "ni zadetkov" ni napaka)
     }
 
+    // #12 Seznam mest z aktivnimi lokacijami
+    // GET /api/lokacije/mesta
+    [HttpGet("mesta")]
+    public async Task<ActionResult<List<string>>> Mesta()
+    {
+        var mesta = await _db.Lokacije
+            .Where(l => l.Aktivna)
+            .Select(l => l.Mesto)
+            .Distinct()
+            .OrderBy(m => m)
+            .ToListAsync();
+        return Ok(mesta);
+    }
+
+    // #12 Seznam regij z aktivnimi lokacijami
+    // GET /api/lokacije/regije
+    [HttpGet("regije")]
+    public async Task<ActionResult<List<string>>> Regije()
+    {
+        var regije = await _db.Lokacije
+            .Where(l => l.Aktivna && l.Regija != null)
+            .Select(l => l.Regija!)
+            .Distinct()
+            .OrderBy(r => r)
+            .ToListAsync();
+        return Ok(regije);
+    }
+
     // #10 Prikaz podrobnosti lokacije
     // GET /api/lokacije/5
     [HttpGet("{id:int}")]
@@ -62,7 +90,7 @@ public class LokacijeController : ControllerBase
         // Prihodnji termini na tej lokaciji, ki imajo še prosta mesta
         var zdaj = DateTime.UtcNow;
         var termini = await _db.Termini
-            .Where(t => t.LokacijaDarovanjaId == id && t.DatumCasDogodka > zdaj && t.ProstaMesta > 0)
+            .Where(t => t.LokacijaDarovanjaId == id && t.DatumCasDogodka > zdaj && t.ProstaMesta > 0 && !t.Odpovedan)
             .OrderBy(t => t.DatumCasDogodka)
             .Select(t => new TerminKratkoDto(
                 t.Id, t.DatumCasDogodka, t.ProstaMesta,
@@ -74,6 +102,53 @@ public class LokacijeController : ControllerBase
             lokacija.Regija, lokacija.Prostor, termini.Count, termini);
 
         return Ok(rezultat);   // 200
+    }
+
+    // #14 Pregled prostih terminov na lokaciji
+    // GET /api/lokacije/5/termini?od=2027-01-10&do=2027-01-20   (oba neobvezna, "do" je vključen)
+    [HttpGet("{id:int}/termini")]
+    public async Task<ActionResult<List<TerminKratkoDto>>> ProstiTermini(
+        int id, [FromQuery] DateOnly? od, [FromQuery(Name = "do")] DateOnly? konec)
+    {
+        var lokacija = await _db.Lokacije.FindAsync(id);
+        if (lokacija == null)
+            return NotFound("Lokacija ne obstaja.");   // 404
+
+        if (od != null && konec != null && od > konec)
+        {
+            ModelState.AddModelError("od", "Začetek obdobja mora biti pred koncem.");
+            return ValidationProblem(ModelState);   // 400
+        }
+
+        if (!lokacija.Aktivna)
+            return Ok(new List<TerminKratkoDto>());
+
+        var zdaj = DateTime.UtcNow;
+
+        // Pretekli termini se nikoli ne vrnejo, zato obdobje v preteklosti da prazen seznam
+        var query = _db.Termini
+            .Where(t => t.LokacijaDarovanjaId == id && t.DatumCasDogodka > zdaj && t.ProstaMesta > 0 && !t.Odpovedan);
+
+        if (od != null)
+        {
+            var zacetek = od.Value.ToDateTime(TimeOnly.MinValue);
+            query = query.Where(t => t.DatumCasDogodka >= zacetek);
+        }
+
+        if (konec != null)
+        {
+            var meja = konec.Value.AddDays(1).ToDateTime(TimeOnly.MinValue);
+            query = query.Where(t => t.DatumCasDogodka < meja);
+        }
+
+        var termini = await query
+            .OrderBy(t => t.DatumCasDogodka)
+            .Select(t => new TerminKratkoDto(
+                t.Id, t.DatumCasDogodka, t.ProstaMesta,
+                t.Zdravnik.Ime + " " + t.Zdravnik.Priimek))
+            .ToListAsync();
+
+        return Ok(termini);   // 200
     }
 
     // Dodajanje lokacije (admin)
@@ -121,6 +196,21 @@ public class LokacijeController : ControllerBase
         return NoContent();             // 204
     }
 
+    // #11 Aktivacija / deaktivacija lokacije (admin)
+    // PUT /api/lokacije/5/status   telo: { "aktivna": false }
+    [Authorize(Roles = Vloge.Admin)]
+    [HttpPut("{id:int}/status")]
+    public async Task<IActionResult> SpremeniStatus(int id, LokacijaStatusDto dto)
+    {
+        var lokacija = await _db.Lokacije.FindAsync(id);
+        if (lokacija == null)
+            return NotFound("Lokacija ne obstaja.");   // 404
+
+        lokacija.Aktivna = dto.Aktivna!.Value;
+        await _db.SaveChangesAsync();
+        return NoContent();   // 204
+    }
+
     // Brisanje lokacije (admin)
     // DELETE /api/lokacije/5
     [Authorize(Roles = Vloge.Admin)]   // samo administrator (brez žetona → 401, druga vloga → 403)
@@ -137,6 +227,10 @@ public class LokacijeController : ControllerBase
 
         if (await _db.Darovanja.AnyAsync(d => d.LokacijaDarovanjaId == id))
             return Conflict("Na lokaciji so zabeležena darovanja, zato je ni mogoče izbrisati.");
+
+        // #13: povezava zdravnik–lokacija ima Restrict, brez tega bi baza vrgla 500
+        if (await _db.ZdravnikLokacije.AnyAsync(zl => zl.LokacijaDarovanjaId == id))
+            return Conflict("Lokacija je dodeljena zdravnikom, zato je ni mogoče izbrisati.");   // 409
 
         _db.Lokacije.Remove(lokacija);
         await _db.SaveChangesAsync();

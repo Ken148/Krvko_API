@@ -20,6 +20,7 @@ public class KrvkoDbContext : DbContext
     public DbSet<Darovanje> Darovanja => Set<Darovanje>();
     public DbSet<Obvestilo> Obvestila => Set<Obvestilo>();
     public DbSet<ZdravstveniPregled> ZdravstveniPregledi => Set<ZdravstveniPregled>();
+    public DbSet<ZdravnikLokacija> ZdravnikLokacije => Set<ZdravnikLokacija>();
 
     // Tu povemo stvari, ki jih EF iz samih modelov ne more (zanesljivo) uganiti
     protected override void OnModelCreating(ModelBuilder modelBuilder)
@@ -97,7 +98,8 @@ public class KrvkoDbContext : DbContext
                 Naslov = "Šlajmerjeva ulica 6",
                 Mesto = "Ljubljana",
                 Regija = "Osrednjeslovenska",
-                Prostor = "Pritličje"
+                Prostor = "Pritličje",
+                Aktivna = true
             },
             new LokacijaDarovanja
             {
@@ -106,7 +108,8 @@ public class KrvkoDbContext : DbContext
                 Naslov = "Ljubljanska ulica 5",
                 Mesto = "Maribor",
                 Regija = "Podravska",
-                Prostor = "Stavba B, 1. nadstropje"
+                Prostor = "Stavba B, 1. nadstropje",
+                Aktivna = true
             },
             new LokacijaDarovanja
             {
@@ -115,7 +118,36 @@ public class KrvkoDbContext : DbContext
                 Naslov = "Oblakova ulica 5",
                 Mesto = "Celje",
                 Regija = "Savinjska",
-                Prostor = null
+                Prostor = null,
+                Aktivna = true
             });
+
+        // #11 – privzeta lokacija krvodajalca
+        modelBuilder.Entity<Krvodajalec>()
+            .HasOne(k => k.LokacijaDarovanja)
+            .WithMany()
+            .HasForeignKey(k => k.LokacijaDarovanjaId)
+            .OnDelete(DeleteBehavior.SetNull);
+
+        // #11 – nove lokacije so privzeto aktivne
+        modelBuilder.Entity<LokacijaDarovanja>()
+            .Property(l => l.Aktivna)
+            .HasDefaultValue(true);
+
+        // #13 – povezava zdravnikov in dovoljenih lokacij
+        modelBuilder.Entity<ZdravnikLokacija>()
+            .HasKey(zl => new { zl.ZdravnikId, zl.LokacijaDarovanjaId });
+
+        modelBuilder.Entity<ZdravnikLokacija>()
+            .HasOne(zl => zl.Zdravnik)
+            .WithMany(z => z.ZdravnikLokacije)
+            .HasForeignKey(zl => zl.ZdravnikId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        modelBuilder.Entity<ZdravnikLokacija>()
+            .HasOne(zl => zl.LokacijaDarovanja)
+            .WithMany()
+            .HasForeignKey(zl => zl.LokacijaDarovanjaId)
+            .OnDelete(DeleteBehavior.Restrict);
     }
 }

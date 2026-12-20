@@ -28,6 +28,11 @@ public class Zdravnik
     [ForeignKey(nameof(UporabnikId))]
     public Uporabnik Uporabnik { get; set; } = null!;
 
+    // #13 – lokacije, na katerih sme zdravnik upravljati urnike
+    [InverseProperty(nameof(ZdravnikLokacija.Zdravnik))]
+    public ICollection<ZdravnikLokacija> ZdravnikLokacije { get; set; }
+        = new List<ZdravnikLokacija>();
+
     public ICollection<Termin> Termini { get; set; } = new List<Termin>();
 
     public ICollection<Darovanje> PotrjenaDarovanja { get; set; } = new List<Darovanje>();
