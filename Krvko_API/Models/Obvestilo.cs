@@ -28,6 +28,12 @@ public class Obvestilo
     [Column("TK_Uporabnik")]
     public int UporabnikId { get; set; }
 
+    [Column("TK_Nujni_vpoklic")]
+    public int? NujniVpoklicId { get; set; }
+
+    [ForeignKey(nameof(NujniVpoklicId))]
+    public NujniVpoklic? NujniVpoklic { get; set; }
+
     [ForeignKey(nameof(TerminId))]
     public Termin? Termin { get; set; }
 

@@ -248,6 +248,40 @@ namespace Krvko_API.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Models.NujniVpoklic", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasColumnName("id");
+
+                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("KrvnaSkupina")
+                        .IsRequired()
+                        .HasMaxLength(3)
+                        .HasColumnType("varchar(3)")
+                        .HasColumnName("krvna_skupina");
+
+                    b.Property<string>("Sporocilo")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("varchar(500)")
+                        .HasColumnName("sporocilo");
+
+                    b.Property<DateTime>("UstvarjenOb")
+                        .HasColumnType("datetime(6)")
+                        .HasColumnName("ustvarjen_ob");
+
+                    b.Property<DateTime?>("ZakljucenOb")
+                        .HasColumnType("datetime(6)")
+                        .HasColumnName("zakljucen_ob");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("Nujni_vpoklic");
+                });
+
             modelBuilder.Entity("Models.Obvestilo", b =>
                 {
                     b.Property<int>("Id")
@@ -256,6 +290,10 @@ namespace Krvko_API.Migrations
                         .HasColumnName("id");
 
                     MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int?>("NujniVpoklicId")
+                        .HasColumnType("int")
+                        .HasColumnName("TK_Nujni_vpoklic");
 
                     b.Property<DateTime>("PoslanoOb")
                         .HasColumnType("datetime(6)")
@@ -280,6 +318,8 @@ namespace Krvko_API.Migrations
                         .HasColumnName("vsebina");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("NujniVpoklicId");
 
                     b.HasIndex("TerminId");
 
@@ -538,6 +578,11 @@ namespace Krvko_API.Migrations
 
             modelBuilder.Entity("Models.Obvestilo", b =>
                 {
+                    b.HasOne("Models.NujniVpoklic", "NujniVpoklic")
+                        .WithMany("Obvestila")
+                        .HasForeignKey("NujniVpoklicId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
                     b.HasOne("Models.Termin", "Termin")
                         .WithMany("Obvestila")
                         .HasForeignKey("TerminId")
@@ -548,6 +593,8 @@ namespace Krvko_API.Migrations
                         .HasForeignKey("UporabnikId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+
+                    b.Navigation("NujniVpoklic");
 
                     b.Navigation("Termin");
 
@@ -637,6 +684,11 @@ namespace Krvko_API.Migrations
                     b.Navigation("Darovanja");
 
                     b.Navigation("Termini");
+                });
+
+            modelBuilder.Entity("Models.NujniVpoklic", b =>
+                {
+                    b.Navigation("Obvestila");
                 });
 
             modelBuilder.Entity("Models.Termin", b =>

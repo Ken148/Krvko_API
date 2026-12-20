@@ -11551,6 +11551,540 @@
 					]
 				}
 			]
+		},
+		{
+			"name": "26 Prejem nujnega vpoklica",
+			"item": [
+				{
+					"name": "Priprava: registracija krvodajalca s skupino AB-",
+					"request": {
+						"method": "POST",
+						"header": [],
+						"url": "{{baseUrl}}/api/auth/registracija",
+						"auth": {
+							"type": "noauth"
+						},
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"email\": \"vida{{ts}}@example.com\",\n  \"geslo\": \"{{geslo}}\",\n  \"ime\": \"Vida\",\n  \"priimek\": \"Vpoklic\",\n  \"telefon\": \"+386 40 123 456\",\n  \"spol\": \"Z\",\n  \"datumRojstva\": \"1995-04-12\",\n  \"krvnaSkupina\": \"AB-\"\n}",
+							"options": {
+								"raw": {
+									"language": "json"
+								}
+							}
+						}
+					},
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"pm.test(\"Status 201 Created\", function () {",
+									"    pm.response.to.have.status(201);",
+									"});",
+									"pm.collectionVariables.set(\"vpkMojaToken\", pm.response.json().zeton);"
+								]
+							}
+						}
+					]
+				},
+				{
+					"name": "Priprava: registracija krvodajalca s skupino B+",
+					"request": {
+						"method": "POST",
+						"header": [],
+						"url": "{{baseUrl}}/api/auth/registracija",
+						"auth": {
+							"type": "noauth"
+						},
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"email\": \"rok{{ts}}@example.com\",\n  \"geslo\": \"{{geslo}}\",\n  \"ime\": \"Rok\",\n  \"priimek\": \"Vpoklic\",\n  \"telefon\": \"+386 40 123 456\",\n  \"spol\": \"Z\",\n  \"datumRojstva\": \"1995-04-12\",\n  \"krvnaSkupina\": \"B+\"\n}",
+							"options": {
+								"raw": {
+									"language": "json"
+								}
+							}
+						}
+					},
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"pm.test(\"Status 201 Created\", function () {",
+									"    pm.response.to.have.status(201);",
+									"});",
+									"pm.collectionVariables.set(\"vpkDrugaToken\", pm.response.json().zeton);"
+								]
+							}
+						}
+					]
+				},
+				{
+					"name": "Priprava: ustvarjanje nujnega vpoklica za AB-",
+					"request": {
+						"method": "POST",
+						"header": [],
+						"url": "{{baseUrl}}/api/vpoklici",
+						"auth": {
+							"type": "bearer",
+							"bearer": [
+								{
+									"key": "token",
+									"value": "{{adminToken}}",
+									"type": "string"
+								}
+							]
+						},
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"krvnaSkupina\": \"AB-\",\n  \"sporocilo\": \"Primanjkuje krvi skupine AB-, pridite čim prej.\"\n}",
+							"options": {
+								"raw": {
+									"language": "json"
+								}
+							}
+						}
+					},
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"pm.test(\"Status 201 Created\", function () {",
+									"    pm.response.to.have.status(201);",
+									"});",
+									"const v = pm.response.json();",
+									"pm.collectionVariables.set(\"vpkId\", v.id);",
+									"pm.test(\"Vpoklic je aktiven in nekdo je obveščen\", function () {",
+									"    pm.expect(v.aktiven).to.eql(true);",
+									"    pm.expect(v.obvescenihKrvodajalcev).to.be.at.least(1);",
+									"});"
+								]
+							}
+						}
+					]
+				},
+				{
+					"name": "Preveri z aktivnim vpoklicem za mojo krvno skupino (obvestilo prejeto)",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": "{{baseUrl}}/api/obvestila",
+						"auth": {
+							"type": "bearer",
+							"bearer": [
+								{
+									"key": "token",
+									"value": "{{vpkMojaToken}}",
+									"type": "string"
+								}
+							]
+						}
+					},
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"pm.test(\"Status 200 OK\", function () {",
+									"    pm.response.to.have.status(200);",
+									"});",
+									"const o = pm.response.json().find(x => x.nujniVpoklicId == pm.collectionVariables.get(\"vpkId\"));",
+									"pm.test(\"Obvestilo o vpoklicu prejeto\", function () {",
+									"    pm.expect(o).to.not.be.undefined;",
+									"    pm.expect(o.vsebina).to.include(\"AB-\");",
+									"    pm.expect(o.prebrano).to.eql(false);",
+									"});"
+								]
+							}
+						}
+					]
+				},
+				{
+					"name": "Preveri z vpoklicem za drugo krvno skupino (brez obvestila)",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": "{{baseUrl}}/api/obvestila",
+						"auth": {
+							"type": "bearer",
+							"bearer": [
+								{
+									"key": "token",
+									"value": "{{vpkDrugaToken}}",
+									"type": "string"
+								}
+							]
+						}
+					},
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"pm.test(\"Status 200 OK\", function () {",
+									"    pm.response.to.have.status(200);",
+									"});",
+									"const o = pm.response.json().find(x => x.nujniVpoklicId == pm.collectionVariables.get(\"vpkId\"));",
+									"pm.test(\"Krvodajalec druge skupine nima obvestila\", function () {",
+									"    pm.expect(o).to.be.undefined;",
+									"});"
+								]
+							}
+						}
+					]
+				},
+				{
+					"name": "Priprava: zaključitev vpoklica",
+					"request": {
+						"method": "POST",
+						"header": [],
+						"url": "{{baseUrl}}/api/vpoklici/{{vpkId}}/zakljucitev",
+						"auth": {
+							"type": "bearer",
+							"bearer": [
+								{
+									"key": "token",
+									"value": "{{adminToken}}",
+									"type": "string"
+								}
+							]
+						}
+					},
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"pm.test(\"Status 200 OK\", function () {",
+									"    pm.response.to.have.status(200);",
+									"});",
+									"pm.test(\"Vpoklic je zaključen\", function () {",
+									"    pm.expect(pm.response.json().aktiven).to.eql(false);",
+									"});"
+								]
+							}
+						}
+					]
+				},
+				{
+					"name": "Priprava: registracija novega krvodajalca s skupino AB-",
+					"request": {
+						"method": "POST",
+						"header": [],
+						"url": "{{baseUrl}}/api/auth/registracija",
+						"auth": {
+							"type": "noauth"
+						},
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"email\": \"nika{{ts}}@example.com\",\n  \"geslo\": \"{{geslo}}\",\n  \"ime\": \"Nika\",\n  \"priimek\": \"Vpoklic\",\n  \"telefon\": \"+386 40 123 456\",\n  \"spol\": \"Z\",\n  \"datumRojstva\": \"1995-04-12\",\n  \"krvnaSkupina\": \"AB-\"\n}",
+							"options": {
+								"raw": {
+									"language": "json"
+								}
+							}
+						}
+					},
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"pm.test(\"Status 201 Created\", function () {",
+									"    pm.response.to.have.status(201);",
+									"});",
+									"pm.collectionVariables.set(\"vpkNoviToken\", pm.response.json().zeton);"
+								]
+							}
+						}
+					]
+				},
+				{
+					"name": "Preveri z zaključenim vpoklicem (brez novih obvestil)",
+					"request": {
+						"method": "POST",
+						"header": [],
+						"url": "{{baseUrl}}/api/vpoklici/{{vpkId}}/obvestila",
+						"auth": {
+							"type": "bearer",
+							"bearer": [
+								{
+									"key": "token",
+									"value": "{{adminToken}}",
+									"type": "string"
+								}
+							]
+						}
+					},
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"pm.test(\"Status 409 Conflict\", function () {",
+									"    pm.response.to.have.status(409);",
+									"});"
+								]
+							}
+						}
+					]
+				},
+				{
+					"name": "Preveri, da novi krvodajalec ni dobil obvestila",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": "{{baseUrl}}/api/obvestila",
+						"auth": {
+							"type": "bearer",
+							"bearer": [
+								{
+									"key": "token",
+									"value": "{{vpkNoviToken}}",
+									"type": "string"
+								}
+							]
+						}
+					},
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"pm.test(\"Status 200 OK\", function () {",
+									"    pm.response.to.have.status(200);",
+									"});",
+									"const o = pm.response.json().find(x => x.nujniVpoklicId == pm.collectionVariables.get(\"vpkId\"));",
+									"pm.test(\"Novi krvodajalec nima obvestila zaključenega vpoklica\", function () {",
+									"    pm.expect(o).to.be.undefined;",
+									"});"
+								]
+							}
+						}
+					]
+				},
+				{
+					"name": "Preveri, da je vpoklic med zaključenimi",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": "{{baseUrl}}/api/vpoklici?aktiven=false",
+						"auth": {
+							"type": "bearer",
+							"bearer": [
+								{
+									"key": "token",
+									"value": "{{adminToken}}",
+									"type": "string"
+								}
+							]
+						}
+					},
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"pm.test(\"Status 200 OK\", function () {",
+									"    pm.response.to.have.status(200);",
+									"});",
+									"pm.test(\"Vpoklic je v seznamu zaključenih\", function () {",
+									"    pm.expect(pm.response.json().map(x => x.id)).to.include(Number(pm.collectionVariables.get(\"vpkId\")));",
+									"});"
+								]
+							}
+						}
+					]
+				},
+				{
+					"name": "Preveri ponovno zaključitev (zavrnitev)",
+					"request": {
+						"method": "POST",
+						"header": [],
+						"url": "{{baseUrl}}/api/vpoklici/{{vpkId}}/zakljucitev",
+						"auth": {
+							"type": "bearer",
+							"bearer": [
+								{
+									"key": "token",
+									"value": "{{adminToken}}",
+									"type": "string"
+								}
+							]
+						}
+					},
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"pm.test(\"Status 409 Conflict\", function () {",
+									"    pm.response.to.have.status(409);",
+									"});"
+								]
+							}
+						}
+					]
+				},
+				{
+					"name": "Preveri z neveljavno krvno skupino (napaka 400)",
+					"request": {
+						"method": "POST",
+						"header": [],
+						"url": "{{baseUrl}}/api/vpoklici",
+						"auth": {
+							"type": "bearer",
+							"bearer": [
+								{
+									"key": "token",
+									"value": "{{adminToken}}",
+									"type": "string"
+								}
+							]
+						},
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"krvnaSkupina\": \"C+\",\n  \"sporocilo\": \"Test\"\n}",
+							"options": {
+								"raw": {
+									"language": "json"
+								}
+							}
+						}
+					},
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"pm.test(\"Status 400 Bad Request\", function () {",
+									"    pm.response.to.have.status(400);",
+									"});"
+								]
+							}
+						}
+					]
+				},
+				{
+					"name": "Preveri z neobstoječim vpoklicem (napaka 404)",
+					"request": {
+						"method": "POST",
+						"header": [],
+						"url": "{{baseUrl}}/api/vpoklici/999999/zakljucitev",
+						"auth": {
+							"type": "bearer",
+							"bearer": [
+								{
+									"key": "token",
+									"value": "{{adminToken}}",
+									"type": "string"
+								}
+							]
+						}
+					},
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"pm.test(\"Status 404 Not Found\", function () {",
+									"    pm.response.to.have.status(404);",
+									"});"
+								]
+							}
+						}
+					]
+				},
+				{
+					"name": "Preveri s klicem brez prijave (zavrnitev)",
+					"request": {
+						"method": "POST",
+						"header": [],
+						"url": "{{baseUrl}}/api/vpoklici",
+						"auth": {
+							"type": "noauth"
+						},
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"krvnaSkupina\": \"AB-\",\n  \"sporocilo\": \"Primanjkuje krvi skupine AB-, pridite čim prej.\"\n}",
+							"options": {
+								"raw": {
+									"language": "json"
+								}
+							}
+						}
+					},
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"pm.test(\"Status 401 Unauthorized\", function () {",
+									"    pm.response.to.have.status(401);",
+									"});"
+								]
+							}
+						}
+					]
+				},
+				{
+					"name": "Preveri s klicem krvodajalca (zavrnitev)",
+					"request": {
+						"method": "POST",
+						"header": [],
+						"url": "{{baseUrl}}/api/vpoklici",
+						"auth": {
+							"type": "bearer",
+							"bearer": [
+								{
+									"key": "token",
+									"value": "{{vpkMojaToken}}",
+									"type": "string"
+								}
+							]
+						},
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"krvnaSkupina\": \"AB-\",\n  \"sporocilo\": \"Primanjkuje krvi skupine AB-, pridite čim prej.\"\n}",
+							"options": {
+								"raw": {
+									"language": "json"
+								}
+							}
+						}
+					},
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"pm.test(\"Status 403 Forbidden\", function () {",
+									"    pm.response.to.have.status(403);",
+									"});"
+								]
+							}
+						}
+					]
+				}
+			]
 		}
 	],
 	"auth": {
@@ -11858,6 +12392,22 @@
 		},
 		{
 			"key": "zamBrezRezervacije",
+			"value": ""
+		},
+		{
+			"key": "vpkMojaToken",
+			"value": ""
+		},
+		{
+			"key": "vpkDrugaToken",
+			"value": ""
+		},
+		{
+			"key": "vpkNoviToken",
+			"value": ""
+		},
+		{
+			"key": "vpkId",
 			"value": ""
 		}
 	]

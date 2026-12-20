@@ -22,3 +22,6 @@ partial class DodajPotrjenoObInKonkurencnost { }
 
 [ExcludeFromCodeCoverage]
 partial class OdpovedTermina { }
+
+[ExcludeFromCodeCoverage]
+partial class DodajNujniVpoklic { }

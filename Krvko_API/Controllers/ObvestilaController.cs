@@ -34,7 +34,7 @@ public class ObvestilaController : ControllerBase
 
         var seznam = await query
             .OrderByDescending(o => o.PoslanoOb).ThenByDescending(o => o.Id)
-            .Select(o => new ObvestiloDto(o.Id, o.Vsebina, o.Prebrano, o.PoslanoOb, o.TerminId))
+            .Select(o => new ObvestiloDto(o.Id, o.Vsebina, o.Prebrano, o.PoslanoOb, o.TerminId, o.NujniVpoklicId))
             .ToListAsync();
 
         return Ok(seznam);

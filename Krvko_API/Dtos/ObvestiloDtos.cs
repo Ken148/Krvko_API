@@ -7,7 +7,8 @@ public record ObvestiloDto(
     string Vsebina,
     bool Prebrano,
     DateTime PoslanoOb,
-    int? TerminId
+    int? TerminId,
+    int? NujniVpoklicId = null
 );
 
 public record ObvestiloUstvariDto(
