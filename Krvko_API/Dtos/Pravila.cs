@@ -17,4 +17,7 @@ public static class Pravila
 
     // Minimalna starost krvodajalca v Sloveniji
     public const int MinStarost = 18;
+
+    public const int RazmikMeseciMoski = 3;
+    public const int RazmikMeseciZenske = 4;
 }

@@ -23,6 +23,9 @@ public class Termin
     [ConcurrencyCheck]
     public int ProstaMesta { get; set; }
 
+    [Column("odpovedan")]
+    public bool Odpovedan { get; set; }
+
     [ForeignKey(nameof(ZdravnikId))]
     public Zdravnik Zdravnik { get; set; } = null!;
 

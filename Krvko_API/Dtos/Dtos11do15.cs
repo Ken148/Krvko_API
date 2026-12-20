@@ -25,7 +25,8 @@ public record TerminUrediDto(
     [Range(0, 50, ErrorMessage = "Število prostih mest mora biti med 0 in 50.")] int? ProstaMesta);
 
 // #13 Kar API vrne o terminu
-public record TerminDto(int Id, int LokacijaDarovanjaId, int ZdravnikId, DateTime DatumCasDogodka, int ProstaMesta);
+public record TerminDto(int Id, int LokacijaDarovanjaId, int ZdravnikId, DateTime DatumCasDogodka, int ProstaMesta,
+    bool Odpovedan = false);
 
 // #13 Lokacije, na katerih sme zdravnik upravljati urnike (admin)
 public record ZdravnikLokacijeDto(

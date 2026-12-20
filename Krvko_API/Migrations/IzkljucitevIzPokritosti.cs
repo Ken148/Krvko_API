@@ -9,4 +9,19 @@ namespace Krvko_API.Migrations;
 partial class ZacetnaShema { }
 
 [ExcludeFromCodeCoverage]
+partial class ZapisNovegaDarovanja { }
+
+[ExcludeFromCodeCoverage]
 partial class KrvkoDbContextModelSnapshot { }
+
+[ExcludeFromCodeCoverage]
+partial class DodajLokacijeKrvodajalcemInZdravnikom { }
+
+[ExcludeFromCodeCoverage]
+partial class DodajPotrjenoObInKonkurencnost { }
+
+[ExcludeFromCodeCoverage]
+partial class OdpovedTermina { }
+
+[ExcludeFromCodeCoverage]
+partial class DodajNujniVpoklic { }

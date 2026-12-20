@@ -14,7 +14,13 @@ public class Darovanje
     public int KrvodajalecId { get; set; }
 
     [Column("TK_Termin")]
-    public int TerminId { get; set; }
+    public int? TerminId { get; set; }
+
+    [Column("datum_darovanja")]
+    public DateOnly? DatumDarovanja { get; set; }
+
+    [Column("TK_Lokacija_darovanja")]
+    public int? LokacijaDarovanjaId { get; set; }
 
     [Required]
     [Column("status", TypeName = "enum('rezervirano','opravljeno','preklicano')")]
@@ -36,7 +42,10 @@ public class Darovanje
     public Krvodajalec Krvodajalec { get; set; } = null!;
 
     [ForeignKey(nameof(TerminId))]
-    public Termin Termin { get; set; } = null!;
+    public Termin? Termin { get; set; }
+
+    [ForeignKey(nameof(LokacijaDarovanjaId))]
+    public LokacijaDarovanja? LokacijaDarovanja { get; set; }
 
     [ForeignKey(nameof(PotrdilZdravnikId))]
     public Zdravnik? PotrdilZdravnik { get; set; }

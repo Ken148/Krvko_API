@@ -90,7 +90,7 @@ public class LokacijeController : ControllerBase
         // Prihodnji termini na tej lokaciji, ki imajo še prosta mesta
         var zdaj = DateTime.UtcNow;
         var termini = await _db.Termini
-            .Where(t => t.LokacijaDarovanjaId == id && t.DatumCasDogodka > zdaj && t.ProstaMesta > 0)
+            .Where(t => t.LokacijaDarovanjaId == id && t.DatumCasDogodka > zdaj && t.ProstaMesta > 0 && !t.Odpovedan)
             .OrderBy(t => t.DatumCasDogodka)
             .Select(t => new TerminKratkoDto(
                 t.Id, t.DatumCasDogodka, t.ProstaMesta,
@@ -127,7 +127,7 @@ public class LokacijeController : ControllerBase
 
         // Pretekli termini se nikoli ne vrnejo, zato obdobje v preteklosti da prazen seznam
         var query = _db.Termini
-            .Where(t => t.LokacijaDarovanjaId == id && t.DatumCasDogodka > zdaj && t.ProstaMesta > 0);
+            .Where(t => t.LokacijaDarovanjaId == id && t.DatumCasDogodka > zdaj && t.ProstaMesta > 0 && !t.Odpovedan);
 
         if (od != null)
         {
@@ -224,6 +224,9 @@ public class LokacijeController : ControllerBase
         // Lokacije s termini ne brišemo – baza bi sicer zbrisala tudi termine in darovanja
         if (await _db.Termini.AnyAsync(t => t.LokacijaDarovanjaId == id))
             return Conflict("Lokacija ima termine, zato je ni mogoče izbrisati.");   // 409
+
+        if (await _db.Darovanja.AnyAsync(d => d.LokacijaDarovanjaId == id))
+            return Conflict("Na lokaciji so zabeležena darovanja, zato je ni mogoče izbrisati.");
 
         // #13: povezava zdravnik–lokacija ima Restrict, brez tega bi baza vrgla 500
         if (await _db.ZdravnikLokacije.AnyAsync(zl => zl.LokacijaDarovanjaId == id))

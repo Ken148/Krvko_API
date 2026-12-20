@@ -8662,6 +8662,3429 @@
 					]
 				}
 			]
+		},
+		{
+			"name": "21 Zapis novega darovanja",
+			"item": [
+				{
+					"name": "Priprava: nov krvodajalec",
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							}
+						],
+						"url": {
+							"raw": "{{baseUrl}}/api/auth/registracija",
+							"host": [
+								"{{baseUrl}}"
+							],
+							"path": [
+								"api",
+								"auth",
+								"registracija"
+							]
+						},
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"email\": \"{{darEmail}}\",\n  \"geslo\": \"{{geslo}}\",\n  \"ime\": \"Darja\",\n  \"priimek\": \"Darovalka\",\n  \"telefon\": \"+386 41 222 333\",\n  \"spol\": \"Z\",\n  \"datumRojstva\": \"1990-05-10\",\n  \"krvnaSkupina\": \"0+\"\n}",
+							"options": {
+								"raw": {
+									"language": "json"
+								}
+							}
+						},
+						"auth": {
+							"type": "noauth"
+						},
+						"description": "Svež krvodajalec brez darovanj, da so testi neodvisni od prejšnjih map."
+					},
+					"event": [
+						{
+							"listen": "prerequest",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"pm.collectionVariables.set(\"darEmail\", \"darja.\" + Date.now() + \"@krvko.si\");"
+								]
+							}
+						},
+						{
+							"listen": "test",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"pm.test(\"Status 201 Created\", function () {",
+									"    pm.response.to.have.status(201);",
+									"});",
+									"const d = pm.response.json();",
+									"pm.collectionVariables.set(\"darKrvodajalecId\", d.krvodajalecId);",
+									"pm.collectionVariables.set(\"darToken\", d.zeton);"
+								]
+							}
+						}
+					]
+				},
+				{
+					"name": "Priprava: lokacija darovanja",
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							}
+						],
+						"url": {
+							"raw": "{{baseUrl}}/api/lokacije",
+							"host": [
+								"{{baseUrl}}"
+							],
+							"path": [
+								"api",
+								"lokacije"
+							]
+						},
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"naziv\": \"Lokacija za darovanja {{ts}}\",\n  \"naslov\": \"Bleiweisova cesta 1\",\n  \"mesto\": \"Kranj\",\n  \"regija\": \"Gorenjska\",\n  \"prostor\": null\n}",
+							"options": {
+								"raw": {
+									"language": "json"
+								}
+							}
+						}
+					},
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"pm.test(\"Status 201 Created\", function () {",
+									"    pm.response.to.have.status(201);",
+									"});",
+									"pm.collectionVariables.set(\"darLokacijaId\", pm.response.json().id);"
+								]
+							}
+						}
+					]
+				},
+				{
+					"name": "Preveri z veljavnim datumom in lokacijo (zapis ustvarjen)",
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							}
+						],
+						"url": {
+							"raw": "{{baseUrl}}/api/krvodajalci/{{darKrvodajalecId}}/darovanja",
+							"host": [
+								"{{baseUrl}}"
+							],
+							"path": [
+								"api",
+								"krvodajalci",
+								"{{darKrvodajalecId}}",
+								"darovanja"
+							]
+						},
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"datum\": \"{{darDatum}}\",\n  \"lokacijaId\": {{darLokacijaId}}\n}",
+							"options": {
+								"raw": {
+									"language": "json"
+								}
+							}
+						},
+						"auth": {
+							"type": "bearer",
+							"bearer": [
+								{
+									"key": "token",
+									"value": "{{darToken}}",
+									"type": "string"
+								}
+							]
+						},
+						"description": "Krvodajalec zabeleži darovanje pred 30 dnevi na izbrani lokaciji → 201 Created."
+					},
+					"event": [
+						{
+							"listen": "prerequest",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"const d = new Date();",
+									"d.setUTCDate(d.getUTCDate() + (-30));",
+									"pm.collectionVariables.set(\"darDatum\", d.toISOString().slice(0, 10));"
+								]
+							}
+						},
+						{
+							"listen": "test",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"pm.test(\"Status 201 Created\", function () {",
+									"    pm.response.to.have.status(201);",
+									"});",
+									"const d = pm.response.json();",
+									"pm.test(\"Vrne zapisano darovanje\", function () {",
+									"    pm.expect(d.datum).to.eql(pm.collectionVariables.get(\"darDatum\"));",
+									"    pm.expect(d.lokacijaId).to.eql(Number(pm.collectionVariables.get(\"darLokacijaId\")));",
+									"    pm.expect(d.status).to.eql(\"opravljeno\");",
+									"});"
+								]
+							}
+						}
+					]
+				},
+				{
+					"name": "Preveri, da je darovanje v zgodovini",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "{{baseUrl}}/api/krvodajalci/{{darKrvodajalecId}}/darovanja",
+							"host": [
+								"{{baseUrl}}"
+							],
+							"path": [
+								"api",
+								"krvodajalci",
+								"{{darKrvodajalecId}}",
+								"darovanja"
+							]
+						},
+						"auth": {
+							"type": "bearer",
+							"bearer": [
+								{
+									"key": "token",
+									"value": "{{darToken}}",
+									"type": "string"
+								}
+							]
+						}
+					},
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"pm.test(\"Status 200 OK\", function () {",
+									"    pm.response.to.have.status(200);",
+									"});",
+									"const seznam = pm.response.json();",
+									"pm.test(\"Zgodovina vsebuje zapisano darovanje\", function () {",
+									"    pm.expect(seznam.length).to.eql(1);",
+									"    pm.expect(seznam[0].datum).to.eql(pm.collectionVariables.get(\"darDatum\"));",
+									"});"
+								]
+							}
+						}
+					]
+				},
+				{
+					"name": "Preveri z datumom v prihodnosti (zavrnitev)",
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							}
+						],
+						"url": {
+							"raw": "{{baseUrl}}/api/krvodajalci/{{darKrvodajalecId}}/darovanja",
+							"host": [
+								"{{baseUrl}}"
+							],
+							"path": [
+								"api",
+								"krvodajalci",
+								"{{darKrvodajalecId}}",
+								"darovanja"
+							]
+						},
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"datum\": \"{{darDatumPrihodnost}}\",\n  \"lokacijaId\": {{darLokacijaId}}\n}",
+							"options": {
+								"raw": {
+									"language": "json"
+								}
+							}
+						},
+						"auth": {
+							"type": "bearer",
+							"bearer": [
+								{
+									"key": "token",
+									"value": "{{darToken}}",
+									"type": "string"
+								}
+							]
+						}
+					},
+					"event": [
+						{
+							"listen": "prerequest",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"const d = new Date();",
+									"d.setUTCDate(d.getUTCDate() + (2));",
+									"pm.collectionVariables.set(\"darDatumPrihodnost\", d.toISOString().slice(0, 10));"
+								]
+							}
+						},
+						{
+							"listen": "test",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"pm.test(\"Status 400 Bad Request\", function () {",
+									"    pm.response.to.have.status(400);",
+									"});",
+									"pm.test(\"Napaka je pri polju Datum\", function () {",
+									"    pm.expect(pm.response.json().errors).to.have.property(\"Datum\");",
+									"});"
+								]
+							}
+						}
+					]
+				},
+				{
+					"name": "Preveri s podvojenim zapisom za isti dan (zavrnitev)",
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							}
+						],
+						"url": {
+							"raw": "{{baseUrl}}/api/krvodajalci/{{darKrvodajalecId}}/darovanja",
+							"host": [
+								"{{baseUrl}}"
+							],
+							"path": [
+								"api",
+								"krvodajalci",
+								"{{darKrvodajalecId}}",
+								"darovanja"
+							]
+						},
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"datum\": \"{{darDatum}}\",\n  \"lokacijaId\": {{darLokacijaId}}\n}",
+							"options": {
+								"raw": {
+									"language": "json"
+								}
+							}
+						},
+						"auth": {
+							"type": "bearer",
+							"bearer": [
+								{
+									"key": "token",
+									"value": "{{darToken}}",
+									"type": "string"
+								}
+							]
+						},
+						"description": "Isti datum kot pri prvem zapisu → 409 Conflict."
+					},
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"pm.test(\"Status 409 Conflict\", function () {",
+									"    pm.response.to.have.status(409);",
+									"});"
+								]
+							}
+						}
+					]
+				},
+				{
+					"name": "Preveri, da podvojen zapis ni shranjen",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "{{baseUrl}}/api/krvodajalci/{{darKrvodajalecId}}/darovanja",
+							"host": [
+								"{{baseUrl}}"
+							],
+							"path": [
+								"api",
+								"krvodajalci",
+								"{{darKrvodajalecId}}",
+								"darovanja"
+							]
+						},
+						"auth": {
+							"type": "bearer",
+							"bearer": [
+								{
+									"key": "token",
+									"value": "{{darToken}}",
+									"type": "string"
+								}
+							]
+						}
+					},
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"pm.test(\"Status 200 OK\", function () {",
+									"    pm.response.to.have.status(200);",
+									"});",
+									"pm.test(\"V zgodovini je še vedno samo eno darovanje\", function () {",
+									"    pm.expect(pm.response.json().length).to.eql(1);",
+									"});"
+								]
+							}
+						}
+					]
+				},
+				{
+					"name": "Preveri z neobstoječo lokacijo (zavrnitev)",
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							}
+						],
+						"url": {
+							"raw": "{{baseUrl}}/api/krvodajalci/{{darKrvodajalecId}}/darovanja",
+							"host": [
+								"{{baseUrl}}"
+							],
+							"path": [
+								"api",
+								"krvodajalci",
+								"{{darKrvodajalecId}}",
+								"darovanja"
+							]
+						},
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"datum\": \"{{darDatumStar}}\",\n  \"lokacijaId\": 999999\n}",
+							"options": {
+								"raw": {
+									"language": "json"
+								}
+							}
+						},
+						"auth": {
+							"type": "bearer",
+							"bearer": [
+								{
+									"key": "token",
+									"value": "{{darToken}}",
+									"type": "string"
+								}
+							]
+						}
+					},
+					"event": [
+						{
+							"listen": "prerequest",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"const d = new Date();",
+									"d.setUTCDate(d.getUTCDate() + (-120));",
+									"pm.collectionVariables.set(\"darDatumStar\", d.toISOString().slice(0, 10));"
+								]
+							}
+						},
+						{
+							"listen": "test",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"pm.test(\"Status 404 Not Found\", function () {",
+									"    pm.response.to.have.status(404);",
+									"});"
+								]
+							}
+						}
+					]
+				},
+				{
+					"name": "Preveri zapis za drugega krvodajalca (zavrnitev)",
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							}
+						],
+						"url": {
+							"raw": "{{baseUrl}}/api/krvodajalci/{{darKrvodajalecId}}/darovanja",
+							"host": [
+								"{{baseUrl}}"
+							],
+							"path": [
+								"api",
+								"krvodajalci",
+								"{{darKrvodajalecId}}",
+								"darovanja"
+							]
+						},
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"datum\": \"{{darDatumStar}}\",\n  \"lokacijaId\": {{darLokacijaId}}\n}",
+							"options": {
+								"raw": {
+									"language": "json"
+								}
+							}
+						},
+						"auth": {
+							"type": "bearer",
+							"bearer": [
+								{
+									"key": "token",
+									"value": "{{krvodajalecToken}}",
+									"type": "string"
+								}
+							]
+						},
+						"description": "Prijavljen je drug krvodajalec (iz mape 1) → 403 Forbidden."
+					},
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"pm.test(\"Status 403 Forbidden\", function () {",
+									"    pm.response.to.have.status(403);",
+									"});"
+								]
+							}
+						}
+					]
+				},
+				{
+					"name": "Preveri s klicem brez prijave (zavrnitev)",
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							}
+						],
+						"url": {
+							"raw": "{{baseUrl}}/api/krvodajalci/{{darKrvodajalecId}}/darovanja",
+							"host": [
+								"{{baseUrl}}"
+							],
+							"path": [
+								"api",
+								"krvodajalci",
+								"{{darKrvodajalecId}}",
+								"darovanja"
+							]
+						},
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"datum\": \"{{darDatumStar}}\",\n  \"lokacijaId\": {{darLokacijaId}}\n}",
+							"options": {
+								"raw": {
+									"language": "json"
+								}
+							}
+						},
+						"auth": {
+							"type": "noauth"
+						}
+					},
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"pm.test(\"Status 401 Unauthorized\", function () {",
+									"    pm.response.to.have.status(401);",
+									"});"
+								]
+							}
+						}
+					]
+				},
+				{
+					"name": "Preveri brisanje lokacije z zabeleženim darovanjem (zavrnitev)",
+					"request": {
+						"method": "DELETE",
+						"header": [],
+						"url": {
+							"raw": "{{baseUrl}}/api/lokacije/{{darLokacijaId}}",
+							"host": [
+								"{{baseUrl}}"
+							],
+							"path": [
+								"api",
+								"lokacije",
+								"{{darLokacijaId}}"
+							]
+						},
+						"description": "Lokacije z zgodovino darovanj ni mogoče izbrisati → 409 Conflict."
+					},
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"pm.test(\"Status 409 Conflict\", function () {",
+									"    pm.response.to.have.status(409);",
+									"});"
+								]
+							}
+						}
+					]
+				}
+			]
+		},
+		{
+			"name": "22 Odpoved termina dela",
+			"item": [
+				{
+					"name": "Priprava: termin brez rezervacij",
+					"request": {
+						"method": "POST",
+						"header": [],
+						"url": "{{baseUrl}}/api/termini/urnik",
+						"auth": {
+							"type": "bearer",
+							"bearer": [
+								{
+									"key": "token",
+									"value": "{{zdravnikToken}}",
+									"type": "string"
+								}
+							]
+						},
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"lokacijaId\": {{terminLokacijaId}},\n  \"od\": \"{{od}}\",\n  \"do\": \"{{do}}\",\n  \"trajanjeMinut\": 30,\n  \"prostaMesta\": 5\n}",
+							"options": {
+								"raw": {
+									"language": "json"
+								}
+							}
+						}
+					},
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"pm.test(\"Status 201 Created\", function () {",
+									"    pm.response.to.have.status(201);",
+									"});",
+									"pm.collectionVariables.set(\"odpPrazen\", pm.response.json()[0].id);"
+								]
+							}
+						},
+						{
+							"listen": "prerequest",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"const d = new Date(Date.now() + (30 + 10) * 86400000);",
+									"const dan = d.toISOString().slice(0, 10);",
+									"pm.variables.set('od', dan + 'T08:00:00');",
+									"pm.variables.set('do', dan + 'T08:30:00');"
+								]
+							}
+						}
+					]
+				},
+				{
+					"name": "Priprava: termin z rezervacijami",
+					"request": {
+						"method": "POST",
+						"header": [],
+						"url": "{{baseUrl}}/api/termini/urnik",
+						"auth": {
+							"type": "bearer",
+							"bearer": [
+								{
+									"key": "token",
+									"value": "{{zdravnikToken}}",
+									"type": "string"
+								}
+							]
+						},
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"lokacijaId\": {{terminLokacijaId}},\n  \"od\": \"{{od}}\",\n  \"do\": \"{{do}}\",\n  \"trajanjeMinut\": 30,\n  \"prostaMesta\": 5\n}",
+							"options": {
+								"raw": {
+									"language": "json"
+								}
+							}
+						}
+					},
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"pm.test(\"Status 201 Created\", function () {",
+									"    pm.response.to.have.status(201);",
+									"});",
+									"pm.collectionVariables.set(\"odpPoln\", pm.response.json()[0].id);"
+								]
+							}
+						},
+						{
+							"listen": "prerequest",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"const d = new Date(Date.now() + (30 + 11) * 86400000);",
+									"const dan = d.toISOString().slice(0, 10);",
+									"pm.variables.set('od', dan + 'T08:00:00');",
+									"pm.variables.set('do', dan + 'T08:30:00');"
+								]
+							}
+						}
+					]
+				},
+				{
+					"name": "Priprava: Ana rezervira termin",
+					"request": {
+						"method": "POST",
+						"header": [],
+						"url": "{{baseUrl}}/api/termini/{{odpPoln}}/rezervacija",
+						"auth": {
+							"type": "bearer",
+							"bearer": [
+								{
+									"key": "token",
+									"value": "{{anaToken}}",
+									"type": "string"
+								}
+							]
+						}
+					},
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"pm.test(\"Status 201 Created\", function () {",
+									"    pm.response.to.have.status(201);",
+									"});",
+									"pm.collectionVariables.set(\"odpDarovanjeAna\", pm.response.json().darovanjeId);"
+								]
+							}
+						}
+					]
+				},
+				{
+					"name": "Priprava: Bor rezervira termin",
+					"request": {
+						"method": "POST",
+						"header": [],
+						"url": "{{baseUrl}}/api/termini/{{odpPoln}}/rezervacija",
+						"auth": {
+							"type": "bearer",
+							"bearer": [
+								{
+									"key": "token",
+									"value": "{{borToken}}",
+									"type": "string"
+								}
+							]
+						}
+					},
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"pm.test(\"Status 201 Created\", function () {",
+									"    pm.response.to.have.status(201);",
+									"});",
+									"pm.collectionVariables.set(\"odpDarovanjeBor\", pm.response.json().darovanjeId);"
+								]
+							}
+						}
+					]
+				},
+				{
+					"name": "Preveri z odpovedjo termina brez rezervacij",
+					"request": {
+						"method": "POST",
+						"header": [],
+						"url": "{{baseUrl}}/api/termini/{{odpPrazen}}/odpoved",
+						"auth": {
+							"type": "bearer",
+							"bearer": [
+								{
+									"key": "token",
+									"value": "{{zdravnikToken}}",
+									"type": "string"
+								}
+							]
+						}
+					},
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"pm.test(\"Status 200 OK\", function () {",
+									"    pm.response.to.have.status(200);",
+									"});",
+									"const r = pm.response.json();",
+									"pm.test(\"Preklicanih rezervacij je 0\", function () {",
+									"    pm.expect(r.preklicaneRezervacije).to.eql(0);",
+									"});"
+								]
+							}
+						}
+					]
+				},
+				{
+					"name": "Preveri, da odpovedan termin ni več med prostimi",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": "{{baseUrl}}/api/lokacije/{{terminLokacijaId}}/termini",
+						"auth": {
+							"type": "noauth"
+						}
+					},
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"pm.test(\"Status 200 OK\", function () {",
+									"    pm.response.to.have.status(200);",
+									"});",
+									"const ids = pm.response.json().map(x => x.id);",
+									"pm.test(\"Odpovedanega termina ni v seznamu\", function () {",
+									"    pm.expect(ids).to.not.include(Number(pm.collectionVariables.get(\"odpPrazen\")));",
+									"});"
+								]
+							}
+						}
+					]
+				},
+				{
+					"name": "Preveri, da je termin pri zdravniku označen kot odpovedan",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": "{{baseUrl}}/api/termini/moji?lokacijaId={{terminLokacijaId}}",
+						"auth": {
+							"type": "bearer",
+							"bearer": [
+								{
+									"key": "token",
+									"value": "{{zdravnikToken}}",
+									"type": "string"
+								}
+							]
+						}
+					},
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"pm.test(\"Status 200 OK\", function () {",
+									"    pm.response.to.have.status(200);",
+									"});",
+									"const t = pm.response.json().find(x => x.id == pm.collectionVariables.get(\"odpPrazen\"));",
+									"pm.test(\"Termin je odpovedan\", function () {",
+									"    pm.expect(t.odpovedan).to.eql(true);",
+									"    pm.expect(t.prostaMesta).to.eql(0);",
+									"});"
+								]
+							}
+						}
+					]
+				},
+				{
+					"name": "Preveri s tujim terminom (zavrnitev)",
+					"request": {
+						"method": "POST",
+						"header": [],
+						"url": "{{baseUrl}}/api/termini/{{odpPoln}}/odpoved",
+						"auth": {
+							"type": "bearer",
+							"bearer": [
+								{
+									"key": "token",
+									"value": "{{zdravnik2Token}}",
+									"type": "string"
+								}
+							]
+						}
+					},
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"pm.test(\"Status 403 Forbidden\", function () {",
+									"    pm.response.to.have.status(403);",
+									"});"
+								]
+							}
+						}
+					]
+				},
+				{
+					"name": "Preveri, da rezervacije tujega termina ostanejo",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": "{{baseUrl}}/api/termini/{{odpPoln}}/rezervacije",
+						"auth": {
+							"type": "bearer",
+							"bearer": [
+								{
+									"key": "token",
+									"value": "{{zdravnikToken}}",
+									"type": "string"
+								}
+							]
+						}
+					},
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"pm.test(\"Status 200 OK\", function () {",
+									"    pm.response.to.have.status(200);",
+									"});",
+									"pm.test(\"Obe rezervaciji sta še aktivni\", function () {",
+									"    pm.expect(pm.response.json().filter(x => x.status === \"rezervirano\").length).to.eql(2);",
+									"});"
+								]
+							}
+						}
+					]
+				},
+				{
+					"name": "Preveri z odpovedjo termina z rezervacijami (rezervacije označene)",
+					"request": {
+						"method": "POST",
+						"header": [],
+						"url": "{{baseUrl}}/api/termini/{{odpPoln}}/odpoved",
+						"auth": {
+							"type": "bearer",
+							"bearer": [
+								{
+									"key": "token",
+									"value": "{{zdravnikToken}}",
+									"type": "string"
+								}
+							]
+						}
+					},
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"pm.test(\"Status 200 OK\", function () {",
+									"    pm.response.to.have.status(200);",
+									"});",
+									"const r = pm.response.json();",
+									"pm.test(\"Preklicani sta 2 rezervaciji\", function () {",
+									"    pm.expect(r.preklicaneRezervacije).to.eql(2);",
+									"});"
+								]
+							}
+						}
+					]
+				},
+				{
+					"name": "Preveri, da so rezervacije označene kot preklicane",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": "{{baseUrl}}/api/termini/{{odpPoln}}/rezervacije",
+						"auth": {
+							"type": "bearer",
+							"bearer": [
+								{
+									"key": "token",
+									"value": "{{zdravnikToken}}",
+									"type": "string"
+								}
+							]
+						}
+					},
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"pm.test(\"Status 200 OK\", function () {",
+									"    pm.response.to.have.status(200);",
+									"});",
+									"pm.test(\"Ni več aktivnih rezervacij\", function () {",
+									"    pm.expect(pm.response.json().length).to.eql(0);",
+									"});"
+								]
+							}
+						}
+					]
+				},
+				{
+					"name": "Preveri, da je Ana dobila obvestilo",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": "{{baseUrl}}/api/obvestila",
+						"auth": {
+							"type": "bearer",
+							"bearer": [
+								{
+									"key": "token",
+									"value": "{{anaToken}}",
+									"type": "string"
+								}
+							]
+						}
+					},
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"pm.test(\"Status 200 OK\", function () {",
+									"    pm.response.to.have.status(200);",
+									"});",
+									"const o = pm.response.json().find(x => x.terminId == pm.collectionVariables.get(\"odpPoln\"));",
+									"pm.test(\"Obvestilo o odpovedi obstaja\", function () {",
+									"    pm.expect(o).to.not.be.undefined;",
+									"    pm.expect(o.vsebina).to.include(\"odpovedan\");",
+									"    pm.expect(o.prebrano).to.eql(false);",
+									"});"
+								]
+							}
+						}
+					]
+				},
+				{
+					"name": "Preveri, da je Bor dobil obvestilo",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": "{{baseUrl}}/api/obvestila",
+						"auth": {
+							"type": "bearer",
+							"bearer": [
+								{
+									"key": "token",
+									"value": "{{borToken}}",
+									"type": "string"
+								}
+							]
+						}
+					},
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"pm.test(\"Status 200 OK\", function () {",
+									"    pm.response.to.have.status(200);",
+									"});",
+									"const o = pm.response.json().find(x => x.terminId == pm.collectionVariables.get(\"odpPoln\"));",
+									"pm.test(\"Obvestilo o odpovedi obstaja\", function () {",
+									"    pm.expect(o).to.not.be.undefined;",
+									"});"
+								]
+							}
+						}
+					]
+				},
+				{
+					"name": "Preveri rezervacijo odpovedanega termina (zavrnitev)",
+					"request": {
+						"method": "POST",
+						"header": [],
+						"url": "{{baseUrl}}/api/termini/{{odpPoln}}/rezervacija",
+						"auth": {
+							"type": "bearer",
+							"bearer": [
+								{
+									"key": "token",
+									"value": "{{anaToken}}",
+									"type": "string"
+								}
+							]
+						}
+					},
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"pm.test(\"Status 409 Conflict\", function () {",
+									"    pm.response.to.have.status(409);",
+									"});"
+								]
+							}
+						}
+					]
+				},
+				{
+					"name": "Preveri ponovno odpoved (zavrnitev)",
+					"request": {
+						"method": "POST",
+						"header": [],
+						"url": "{{baseUrl}}/api/termini/{{odpPoln}}/odpoved",
+						"auth": {
+							"type": "bearer",
+							"bearer": [
+								{
+									"key": "token",
+									"value": "{{zdravnikToken}}",
+									"type": "string"
+								}
+							]
+						}
+					},
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"pm.test(\"Status 409 Conflict\", function () {",
+									"    pm.response.to.have.status(409);",
+									"});"
+								]
+							}
+						}
+					]
+				},
+				{
+					"name": "Preveri z neobstoječim terminom (napaka 404)",
+					"request": {
+						"method": "POST",
+						"header": [],
+						"url": "{{baseUrl}}/api/termini/999999/odpoved",
+						"auth": {
+							"type": "bearer",
+							"bearer": [
+								{
+									"key": "token",
+									"value": "{{zdravnikToken}}",
+									"type": "string"
+								}
+							]
+						}
+					},
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"pm.test(\"Status 404 Not Found\", function () {",
+									"    pm.response.to.have.status(404);",
+									"});"
+								]
+							}
+						}
+					]
+				},
+				{
+					"name": "Preveri s klicem brez prijave (zavrnitev)",
+					"request": {
+						"method": "POST",
+						"header": [],
+						"url": "{{baseUrl}}/api/termini/{{odpPoln}}/odpoved",
+						"auth": {
+							"type": "noauth"
+						}
+					},
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"pm.test(\"Status 401 Unauthorized\", function () {",
+									"    pm.response.to.have.status(401);",
+									"});"
+								]
+							}
+						}
+					]
+				},
+				{
+					"name": "Preveri s klicem krvodajalca (zavrnitev)",
+					"request": {
+						"method": "POST",
+						"header": [],
+						"url": "{{baseUrl}}/api/termini/{{odpPoln}}/odpoved",
+						"auth": {
+							"type": "bearer",
+							"bearer": [
+								{
+									"key": "token",
+									"value": "{{anaToken}}",
+									"type": "string"
+								}
+							]
+						}
+					},
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"pm.test(\"Status 403 Forbidden\", function () {",
+									"    pm.response.to.have.status(403);",
+									"});"
+								]
+							}
+						}
+					]
+				}
+			]
+		},
+		{
+			"name": "23 Pregled obvestil",
+			"item": [
+				{
+					"name": "Priprava: nov krvodajalec",
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							}
+						],
+						"url": {
+							"raw": "{{baseUrl}}/api/auth/registracija",
+							"host": [
+								"{{baseUrl}}"
+							],
+							"path": [
+								"api",
+								"auth",
+								"registracija"
+							]
+						},
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"email\": \"{{obvEmail}}\",\n  \"geslo\": \"{{geslo}}\",\n  \"ime\": \"Olga\",\n  \"priimek\": \"Obveščena\",\n  \"telefon\": \"+386 31 444 555\",\n  \"spol\": \"Z\",\n  \"datumRojstva\": \"1988-03-21\",\n  \"krvnaSkupina\": \"A-\"\n}",
+							"options": {
+								"raw": {
+									"language": "json"
+								}
+							}
+						},
+						"auth": {
+							"type": "noauth"
+						}
+					},
+					"event": [
+						{
+							"listen": "prerequest",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"pm.collectionVariables.set(\"obvEmail\", \"olga.\" + Date.now() + \"@krvko.si\");"
+								]
+							}
+						},
+						{
+							"listen": "test",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"pm.test(\"Status 201 Created\", function () {",
+									"    pm.response.to.have.status(201);",
+									"});",
+									"const d = pm.response.json();",
+									"pm.collectionVariables.set(\"obvUporabnikId\", d.uporabnikId);",
+									"pm.collectionVariables.set(\"obvToken\", d.zeton);"
+								]
+							}
+						}
+					]
+				},
+				{
+					"name": "Preveri z uporabnikom brez obvestil (prazen seznam)",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "{{baseUrl}}/api/obvestila",
+							"host": [
+								"{{baseUrl}}"
+							],
+							"path": [
+								"api",
+								"obvestila"
+							]
+						},
+						"auth": {
+							"type": "bearer",
+							"bearer": [
+								{
+									"key": "token",
+									"value": "{{obvToken}}",
+									"type": "string"
+								}
+							]
+						}
+					},
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"pm.test(\"Status 200 OK\", function () {",
+									"    pm.response.to.have.status(200);",
+									"});",
+									"pm.test(\"Vrne prazen seznam\", function () {",
+									"    pm.expect(pm.response.json()).to.eql([]);",
+									"});"
+								]
+							}
+						}
+					]
+				},
+				{
+					"name": "Priprava: prvo obvestilo",
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							}
+						],
+						"url": {
+							"raw": "{{baseUrl}}/api/obvestila",
+							"host": [
+								"{{baseUrl}}"
+							],
+							"path": [
+								"api",
+								"obvestila"
+							]
+						},
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"uporabnikId\": {{obvUporabnikId}},\n  \"vsebina\": \"Prvo obvestilo\"\n}",
+							"options": {
+								"raw": {
+									"language": "json"
+								}
+							}
+						}
+					},
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"pm.test(\"Status 201 Created\", function () {",
+									"    pm.response.to.have.status(201);",
+									"});",
+									"pm.collectionVariables.set(\"obvPrvoId\", pm.response.json().id);"
+								]
+							}
+						}
+					]
+				},
+				{
+					"name": "Priprava: drugo obvestilo",
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							}
+						],
+						"url": {
+							"raw": "{{baseUrl}}/api/obvestila",
+							"host": [
+								"{{baseUrl}}"
+							],
+							"path": [
+								"api",
+								"obvestila"
+							]
+						},
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"uporabnikId\": {{obvUporabnikId}},\n  \"vsebina\": \"Drugo obvestilo\"\n}",
+							"options": {
+								"raw": {
+									"language": "json"
+								}
+							}
+						}
+					},
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"pm.test(\"Status 201 Created\", function () {",
+									"    pm.response.to.have.status(201);",
+									"});",
+									"pm.collectionVariables.set(\"obvDrugoId\", pm.response.json().id);"
+								]
+							}
+						}
+					]
+				},
+				{
+					"name": "Priprava: tretje obvestilo",
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							}
+						],
+						"url": {
+							"raw": "{{baseUrl}}/api/obvestila",
+							"host": [
+								"{{baseUrl}}"
+							],
+							"path": [
+								"api",
+								"obvestila"
+							]
+						},
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"uporabnikId\": {{obvUporabnikId}},\n  \"vsebina\": \"Tretje obvestilo\"\n}",
+							"options": {
+								"raw": {
+									"language": "json"
+								}
+							}
+						}
+					},
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"pm.test(\"Status 201 Created\", function () {",
+									"    pm.response.to.have.status(201);",
+									"});",
+									"pm.collectionVariables.set(\"obvTretjeId\", pm.response.json().id);"
+								]
+							}
+						}
+					]
+				},
+				{
+					"name": "Preveri z uporabnikom z več obvestili (razvrščena po datumu)",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "{{baseUrl}}/api/obvestila",
+							"host": [
+								"{{baseUrl}}"
+							],
+							"path": [
+								"api",
+								"obvestila"
+							]
+						},
+						"auth": {
+							"type": "bearer",
+							"bearer": [
+								{
+									"key": "token",
+									"value": "{{obvToken}}",
+									"type": "string"
+								}
+							]
+						}
+					},
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"pm.test(\"Status 200 OK\", function () {",
+									"    pm.response.to.have.status(200);",
+									"});",
+									"const seznam = pm.response.json();",
+									"pm.test(\"Vrne vsa tri obvestila\", function () {",
+									"    pm.expect(seznam.length).to.eql(3);",
+									"});",
+									"pm.test(\"Najnovejše je prvo\", function () {",
+									"    pm.expect(seznam.map(o => o.vsebina)).to.eql([\"Tretje obvestilo\", \"Drugo obvestilo\", \"Prvo obvestilo\"]);",
+									"});",
+									"pm.test(\"Datumi padajo\", function () {",
+									"    for (let i = 1; i < seznam.length; i++) {",
+									"        pm.expect(new Date(seznam[i - 1].poslanoOb) >= new Date(seznam[i].poslanoOb)).to.be.true;",
+									"    }",
+									"});",
+									"pm.test(\"Nova obvestila so neprebrana\", function () {",
+									"    pm.expect(seznam.every(o => o.prebrano === false)).to.be.true;",
+									"});"
+								]
+							}
+						}
+					]
+				},
+				{
+					"name": "Preveri z označitvijo obvestila kot prebranega",
+					"request": {
+						"method": "PUT",
+						"header": [],
+						"url": {
+							"raw": "{{baseUrl}}/api/obvestila/{{obvPrvoId}}/prebrano",
+							"host": [
+								"{{baseUrl}}"
+							],
+							"path": [
+								"api",
+								"obvestila",
+								"{{obvPrvoId}}",
+								"prebrano"
+							]
+						},
+						"auth": {
+							"type": "bearer",
+							"bearer": [
+								{
+									"key": "token",
+									"value": "{{obvToken}}",
+									"type": "string"
+								}
+							]
+						}
+					},
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"pm.test(\"Status 204 No Content\", function () {",
+									"    pm.response.to.have.status(204);",
+									"});"
+								]
+							}
+						}
+					]
+				},
+				{
+					"name": "Preveri, da je obvestilo označeno kot prebrano",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "{{baseUrl}}/api/obvestila",
+							"host": [
+								"{{baseUrl}}"
+							],
+							"path": [
+								"api",
+								"obvestila"
+							]
+						},
+						"auth": {
+							"type": "bearer",
+							"bearer": [
+								{
+									"key": "token",
+									"value": "{{obvToken}}",
+									"type": "string"
+								}
+							]
+						}
+					},
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"pm.test(\"Status 200 OK\", function () {",
+									"    pm.response.to.have.status(200);",
+									"});",
+									"const seznam = pm.response.json();",
+									"const prvo = seznam.find(o => o.id == pm.collectionVariables.get(\"obvPrvoId\"));",
+									"pm.test(\"Označeno obvestilo je prebrano, ostali ne\", function () {",
+									"    pm.expect(prvo.prebrano).to.be.true;",
+									"    pm.expect(seznam.filter(o => o.prebrano).length).to.eql(1);",
+									"});"
+								]
+							}
+						}
+					]
+				},
+				{
+					"name": "Preveri filter neprebranih obvestil",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "{{baseUrl}}/api/obvestila?prebrano=false",
+							"host": [
+								"{{baseUrl}}"
+							],
+							"path": [
+								"api",
+								"obvestila"
+							],
+							"query": [
+								{
+									"key": "prebrano",
+									"value": "false"
+								}
+							]
+						},
+						"auth": {
+							"type": "bearer",
+							"bearer": [
+								{
+									"key": "token",
+									"value": "{{obvToken}}",
+									"type": "string"
+								}
+							]
+						}
+					},
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"pm.test(\"Status 200 OK\", function () {",
+									"    pm.response.to.have.status(200);",
+									"});",
+									"pm.test(\"Vrne samo neprebrana\", function () {",
+									"    pm.expect(pm.response.json().map(o => o.vsebina)).to.eql([\"Tretje obvestilo\", \"Drugo obvestilo\"]);",
+									"});"
+								]
+							}
+						}
+					]
+				},
+				{
+					"name": "Preveri označitev tujega obvestila (zavrnitev)",
+					"request": {
+						"method": "PUT",
+						"header": [],
+						"url": {
+							"raw": "{{baseUrl}}/api/obvestila/{{obvDrugoId}}/prebrano",
+							"host": [
+								"{{baseUrl}}"
+							],
+							"path": [
+								"api",
+								"obvestila",
+								"{{obvDrugoId}}",
+								"prebrano"
+							]
+						},
+						"auth": {
+							"type": "bearer",
+							"bearer": [
+								{
+									"key": "token",
+									"value": "{{krvodajalecToken}}",
+									"type": "string"
+								}
+							]
+						},
+						"description": "Drug krvodajalec (iz mape 1) poskusi označiti obvestilo, ki ni njegovo → 403 Forbidden."
+					},
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"pm.test(\"Status 403 Forbidden\", function () {",
+									"    pm.response.to.have.status(403);",
+									"});"
+								]
+							}
+						}
+					]
+				},
+				{
+					"name": "Preveri označitev neobstoječega obvestila (zavrnitev)",
+					"request": {
+						"method": "PUT",
+						"header": [],
+						"url": {
+							"raw": "{{baseUrl}}/api/obvestila/999999/prebrano",
+							"host": [
+								"{{baseUrl}}"
+							],
+							"path": [
+								"api",
+								"obvestila",
+								"999999",
+								"prebrano"
+							]
+						},
+						"auth": {
+							"type": "bearer",
+							"bearer": [
+								{
+									"key": "token",
+									"value": "{{obvToken}}",
+									"type": "string"
+								}
+							]
+						}
+					},
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"pm.test(\"Status 404 Not Found\", function () {",
+									"    pm.response.to.have.status(404);",
+									"});"
+								]
+							}
+						}
+					]
+				},
+				{
+					"name": "Preveri pošiljanje obvestila brez vloge admina (zavrnitev)",
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							}
+						],
+						"url": {
+							"raw": "{{baseUrl}}/api/obvestila",
+							"host": [
+								"{{baseUrl}}"
+							],
+							"path": [
+								"api",
+								"obvestila"
+							]
+						},
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"uporabnikId\": {{obvUporabnikId}},\n  \"vsebina\": \"Ne bi smelo uspeti\"\n}",
+							"options": {
+								"raw": {
+									"language": "json"
+								}
+							}
+						},
+						"auth": {
+							"type": "bearer",
+							"bearer": [
+								{
+									"key": "token",
+									"value": "{{obvToken}}",
+									"type": "string"
+								}
+							]
+						}
+					},
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"pm.test(\"Status 403 Forbidden\", function () {",
+									"    pm.response.to.have.status(403);",
+									"});"
+								]
+							}
+						}
+					]
+				},
+				{
+					"name": "Preveri pregled obvestil brez prijave (zavrnitev)",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "{{baseUrl}}/api/obvestila",
+							"host": [
+								"{{baseUrl}}"
+							],
+							"path": [
+								"api",
+								"obvestila"
+							]
+						},
+						"auth": {
+							"type": "noauth"
+						}
+					},
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"pm.test(\"Status 401 Unauthorized\", function () {",
+									"    pm.response.to.have.status(401);",
+									"});"
+								]
+							}
+						}
+					]
+				}
+			]
+		},
+		{
+			"name": "24 Obveščanje o spremembi zdravnika",
+			"item": [
+				{
+					"name": "Priprava: dodajanje novega zdravnika",
+					"request": {
+						"method": "POST",
+						"header": [],
+						"url": "{{baseUrl}}/api/zdravniki",
+						"auth": {
+							"type": "bearer",
+							"bearer": [
+								{
+									"key": "token",
+									"value": "{{adminToken}}",
+									"type": "string"
+								}
+							]
+						},
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"email\": \"zdravnik3{{ts}}@krvko.si\",\n  \"geslo\": \"{{geslo}}\",\n  \"ime\": \"Petra\",\n  \"priimek\": \"Kovač\",\n  \"stLicence\": \"LIC3-{{ts}}\"\n}",
+							"options": {
+								"raw": {
+									"language": "json"
+								}
+							}
+						}
+					},
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"pm.test(\"Status 201 Created\", function () {",
+									"    pm.response.to.have.status(201);",
+									"});",
+									"pm.collectionVariables.set(\"zamNoviZdravnikId\", pm.response.json().id);"
+								]
+							}
+						}
+					]
+				},
+				{
+					"name": "Priprava: novemu zdravniku dodeli lokacijo",
+					"request": {
+						"method": "PUT",
+						"header": [],
+						"url": "{{baseUrl}}/api/zdravniki/{{zamNoviZdravnikId}}/lokacije",
+						"auth": {
+							"type": "bearer",
+							"bearer": [
+								{
+									"key": "token",
+									"value": "{{adminToken}}",
+									"type": "string"
+								}
+							]
+						},
+						"body": {
+							"mode": "raw",
+							"raw": "{ \"lokacijaIds\": [{{terminLokacijaId}}] }",
+							"options": {
+								"raw": {
+									"language": "json"
+								}
+							}
+						}
+					},
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"pm.test(\"Lokacija dodeljena\", function () {",
+									"    pm.expect(pm.response.code).to.be.oneOf([200, 204]);",
+									"});"
+								]
+							}
+						}
+					]
+				},
+				{
+					"name": "Priprava: termin z rezervacijo",
+					"request": {
+						"method": "POST",
+						"header": [],
+						"url": "{{baseUrl}}/api/termini/urnik",
+						"auth": {
+							"type": "bearer",
+							"bearer": [
+								{
+									"key": "token",
+									"value": "{{zdravnikToken}}",
+									"type": "string"
+								}
+							]
+						},
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"lokacijaId\": {{terminLokacijaId}},\n  \"od\": \"{{od}}\",\n  \"do\": \"{{do}}\",\n  \"trajanjeMinut\": 30,\n  \"prostaMesta\": 5\n}",
+							"options": {
+								"raw": {
+									"language": "json"
+								}
+							}
+						}
+					},
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"pm.test(\"Status 201 Created\", function () {",
+									"    pm.response.to.have.status(201);",
+									"});",
+									"pm.collectionVariables.set(\"zamZRezervacijo\", pm.response.json()[0].id);"
+								]
+							}
+						},
+						{
+							"listen": "prerequest",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"const d = new Date(Date.now() + (30 + 20) * 86400000);",
+									"const dan = d.toISOString().slice(0, 10);",
+									"pm.variables.set('od', dan + 'T08:00:00');",
+									"pm.variables.set('do', dan + 'T08:30:00');"
+								]
+							}
+						}
+					]
+				},
+				{
+					"name": "Priprava: termin brez rezervacije",
+					"request": {
+						"method": "POST",
+						"header": [],
+						"url": "{{baseUrl}}/api/termini/urnik",
+						"auth": {
+							"type": "bearer",
+							"bearer": [
+								{
+									"key": "token",
+									"value": "{{zdravnikToken}}",
+									"type": "string"
+								}
+							]
+						},
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"lokacijaId\": {{terminLokacijaId}},\n  \"od\": \"{{od}}\",\n  \"do\": \"{{do}}\",\n  \"trajanjeMinut\": 30,\n  \"prostaMesta\": 5\n}",
+							"options": {
+								"raw": {
+									"language": "json"
+								}
+							}
+						}
+					},
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"pm.test(\"Status 201 Created\", function () {",
+									"    pm.response.to.have.status(201);",
+									"});",
+									"pm.collectionVariables.set(\"zamBrezRezervacije\", pm.response.json()[0].id);"
+								]
+							}
+						},
+						{
+							"listen": "prerequest",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"const d = new Date(Date.now() + (30 + 21) * 86400000);",
+									"const dan = d.toISOString().slice(0, 10);",
+									"pm.variables.set('od', dan + 'T08:00:00');",
+									"pm.variables.set('do', dan + 'T08:30:00');"
+								]
+							}
+						}
+					]
+				},
+				{
+					"name": "Priprava: Ana rezervira termin",
+					"request": {
+						"method": "POST",
+						"header": [],
+						"url": "{{baseUrl}}/api/termini/{{zamZRezervacijo}}/rezervacija",
+						"auth": {
+							"type": "bearer",
+							"bearer": [
+								{
+									"key": "token",
+									"value": "{{anaToken}}",
+									"type": "string"
+								}
+							]
+						}
+					},
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"pm.test(\"Status 201 Created\", function () {",
+									"    pm.response.to.have.status(201);",
+									"});"
+								]
+							}
+						}
+					]
+				},
+				{
+					"name": "Preveri s spremembo zdravnika na terminu z rezervacijo (obvestilo ustvarjeno)",
+					"request": {
+						"method": "PUT",
+						"header": [],
+						"url": "{{baseUrl}}/api/termini/{{zamZRezervacijo}}/zdravnik",
+						"auth": {
+							"type": "bearer",
+							"bearer": [
+								{
+									"key": "token",
+									"value": "{{adminToken}}",
+									"type": "string"
+								}
+							]
+						},
+						"body": {
+							"mode": "raw",
+							"raw": "{ \"zdravnikId\": {{zamNoviZdravnikId}} }",
+							"options": {
+								"raw": {
+									"language": "json"
+								}
+							}
+						}
+					},
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"pm.test(\"Status 200 OK\", function () {",
+									"    pm.response.to.have.status(200);",
+									"});",
+									"const r = pm.response.json();",
+									"pm.test(\"Obveščen je 1 krvodajalec\", function () {",
+									"    pm.expect(r.obvescenihKrvodajalcev).to.eql(1);",
+									"    pm.expect(r.zdravnikId).to.eql(Number(pm.collectionVariables.get(\"zamNoviZdravnikId\")));",
+									"});"
+								]
+							}
+						}
+					]
+				},
+				{
+					"name": "Preveri, da je Ana dobila obvestilo",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": "{{baseUrl}}/api/obvestila",
+						"auth": {
+							"type": "bearer",
+							"bearer": [
+								{
+									"key": "token",
+									"value": "{{anaToken}}",
+									"type": "string"
+								}
+							]
+						}
+					},
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"pm.test(\"Status 200 OK\", function () {",
+									"    pm.response.to.have.status(200);",
+									"});",
+									"const o = pm.response.json().find(x => x.terminId == pm.collectionVariables.get(\"zamZRezervacijo\") && x.vsebina.includes(\"zamenjan\"));",
+									"pm.test(\"Obvestilo o zamenjavi zdravnika obstaja\", function () {",
+									"    pm.expect(o).to.not.be.undefined;",
+									"    pm.expect(o.vsebina).to.include(\"Petra Kovač\");",
+									"    pm.expect(o.prebrano).to.eql(false);",
+									"});"
+								]
+							}
+						}
+					]
+				},
+				{
+					"name": "Preveri, da Bor ni dobil obvestila",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": "{{baseUrl}}/api/obvestila",
+						"auth": {
+							"type": "bearer",
+							"bearer": [
+								{
+									"key": "token",
+									"value": "{{borToken}}",
+									"type": "string"
+								}
+							]
+						}
+					},
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"pm.test(\"Status 200 OK\", function () {",
+									"    pm.response.to.have.status(200);",
+									"});",
+									"const o = pm.response.json().find(x => x.terminId == pm.collectionVariables.get(\"zamZRezervacijo\"));",
+									"pm.test(\"Bor nima obvestila za ta termin\", function () {",
+									"    pm.expect(o).to.be.undefined;",
+									"});"
+								]
+							}
+						}
+					]
+				},
+				{
+					"name": "Preveri s terminom brez rezervacije (brez obvestila)",
+					"request": {
+						"method": "PUT",
+						"header": [],
+						"url": "{{baseUrl}}/api/termini/{{zamBrezRezervacije}}/zdravnik",
+						"auth": {
+							"type": "bearer",
+							"bearer": [
+								{
+									"key": "token",
+									"value": "{{adminToken}}",
+									"type": "string"
+								}
+							]
+						},
+						"body": {
+							"mode": "raw",
+							"raw": "{ \"zdravnikId\": {{zamNoviZdravnikId}} }",
+							"options": {
+								"raw": {
+									"language": "json"
+								}
+							}
+						}
+					},
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"pm.test(\"Status 200 OK\", function () {",
+									"    pm.response.to.have.status(200);",
+									"});",
+									"pm.test(\"Nihče ni obveščen\", function () {",
+									"    pm.expect(pm.response.json().obvescenihKrvodajalcev).to.eql(0);",
+									"});"
+								]
+							}
+						}
+					]
+				},
+				{
+					"name": "Preveri, da termin ni več pri starem zdravniku",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": "{{baseUrl}}/api/termini/moji?lokacijaId={{terminLokacijaId}}",
+						"auth": {
+							"type": "bearer",
+							"bearer": [
+								{
+									"key": "token",
+									"value": "{{zdravnikToken}}",
+									"type": "string"
+								}
+							]
+						}
+					},
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"pm.test(\"Status 200 OK\", function () {",
+									"    pm.response.to.have.status(200);",
+									"});",
+									"const ids = pm.response.json().map(x => x.id);",
+									"pm.test(\"Termina ni med starimi termini\", function () {",
+									"    pm.expect(ids).to.not.include(Number(pm.collectionVariables.get(\"zamZRezervacijo\")));",
+									"    pm.expect(ids).to.not.include(Number(pm.collectionVariables.get(\"zamBrezRezervacije\")));",
+									"});"
+								]
+							}
+						}
+					]
+				},
+				{
+					"name": "Preveri z istim zdravnikom (zavrnitev)",
+					"request": {
+						"method": "PUT",
+						"header": [],
+						"url": "{{baseUrl}}/api/termini/{{zamZRezervacijo}}/zdravnik",
+						"auth": {
+							"type": "bearer",
+							"bearer": [
+								{
+									"key": "token",
+									"value": "{{adminToken}}",
+									"type": "string"
+								}
+							]
+						},
+						"body": {
+							"mode": "raw",
+							"raw": "{ \"zdravnikId\": {{zamNoviZdravnikId}} }",
+							"options": {
+								"raw": {
+									"language": "json"
+								}
+							}
+						}
+					},
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"pm.test(\"Status 409 Conflict\", function () {",
+									"    pm.response.to.have.status(409);",
+									"});"
+								]
+							}
+						}
+					]
+				},
+				{
+					"name": "Preveri z neobstoječim zdravnikom (napaka 400)",
+					"request": {
+						"method": "PUT",
+						"header": [],
+						"url": "{{baseUrl}}/api/termini/{{zamZRezervacijo}}/zdravnik",
+						"auth": {
+							"type": "bearer",
+							"bearer": [
+								{
+									"key": "token",
+									"value": "{{adminToken}}",
+									"type": "string"
+								}
+							]
+						},
+						"body": {
+							"mode": "raw",
+							"raw": "{ \"zdravnikId\": 999999 }",
+							"options": {
+								"raw": {
+									"language": "json"
+								}
+							}
+						}
+					},
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"pm.test(\"Status 400 Bad Request\", function () {",
+									"    pm.response.to.have.status(400);",
+									"});"
+								]
+							}
+						}
+					]
+				},
+				{
+					"name": "Preveri z neobstoječim terminom (napaka 404)",
+					"request": {
+						"method": "PUT",
+						"header": [],
+						"url": "{{baseUrl}}/api/termini/999999/zdravnik",
+						"auth": {
+							"type": "bearer",
+							"bearer": [
+								{
+									"key": "token",
+									"value": "{{adminToken}}",
+									"type": "string"
+								}
+							]
+						},
+						"body": {
+							"mode": "raw",
+							"raw": "{ \"zdravnikId\": {{zamNoviZdravnikId}} }",
+							"options": {
+								"raw": {
+									"language": "json"
+								}
+							}
+						}
+					},
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"pm.test(\"Status 404 Not Found\", function () {",
+									"    pm.response.to.have.status(404);",
+									"});"
+								]
+							}
+						}
+					]
+				},
+				{
+					"name": "Preveri s klicem brez prijave (zavrnitev)",
+					"request": {
+						"method": "PUT",
+						"header": [],
+						"url": "{{baseUrl}}/api/termini/{{zamZRezervacijo}}/zdravnik",
+						"auth": {
+							"type": "noauth"
+						},
+						"body": {
+							"mode": "raw",
+							"raw": "{ \"zdravnikId\": {{zamNoviZdravnikId}} }",
+							"options": {
+								"raw": {
+									"language": "json"
+								}
+							}
+						}
+					},
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"pm.test(\"Status 401 Unauthorized\", function () {",
+									"    pm.response.to.have.status(401);",
+									"});"
+								]
+							}
+						}
+					]
+				},
+				{
+					"name": "Preveri s klicem zdravnika (zavrnitev)",
+					"request": {
+						"method": "PUT",
+						"header": [],
+						"url": "{{baseUrl}}/api/termini/{{zamZRezervacijo}}/zdravnik",
+						"auth": {
+							"type": "bearer",
+							"bearer": [
+								{
+									"key": "token",
+									"value": "{{zdravnikToken}}",
+									"type": "string"
+								}
+							]
+						},
+						"body": {
+							"mode": "raw",
+							"raw": "{ \"zdravnikId\": {{zamNoviZdravnikId}} }",
+							"options": {
+								"raw": {
+									"language": "json"
+								}
+							}
+						}
+					},
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"pm.test(\"Status 403 Forbidden\", function () {",
+									"    pm.response.to.have.status(403);",
+									"});"
+								]
+							}
+						}
+					]
+				}
+			]
+		},
+		{
+			"name": "25 Timer do naslednjega možnega darovanja",
+			"item": [
+				{
+					"name": "Priprava: nov krvodajalec",
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							}
+						],
+						"url": {
+							"raw": "{{baseUrl}}/api/auth/registracija",
+							"host": [
+								"{{baseUrl}}"
+							],
+							"path": [
+								"api",
+								"auth",
+								"registracija"
+							]
+						},
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"email\": \"{{timEmail}}\",\n  \"geslo\": \"{{geslo}}\",\n  \"ime\": \"Tim\",\n  \"priimek\": \"Merilnik\",\n  \"telefon\": \"+386 40 777 888\",\n  \"spol\": \"M\",\n  \"datumRojstva\": \"1992-07-01\",\n  \"krvnaSkupina\": \"B+\"\n}",
+							"options": {
+								"raw": {
+									"language": "json"
+								}
+							}
+						},
+						"auth": {
+							"type": "noauth"
+						},
+						"description": "Moški krvodajalec – razmik med darovanji so 3 meseci."
+					},
+					"event": [
+						{
+							"listen": "prerequest",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"pm.collectionVariables.set(\"timEmail\", \"tim.\" + Date.now() + \"@krvko.si\");"
+								]
+							}
+						},
+						{
+							"listen": "test",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"pm.test(\"Status 201 Created\", function () {",
+									"    pm.response.to.have.status(201);",
+									"});",
+									"const d = pm.response.json();",
+									"pm.collectionVariables.set(\"timKrvodajalecId\", d.krvodajalecId);",
+									"pm.collectionVariables.set(\"timToken\", d.zeton);"
+								]
+							}
+						}
+					]
+				},
+				{
+					"name": "Preveri s krvodajalcem brez darovanj",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "{{baseUrl}}/api/krvodajalci/{{timKrvodajalecId}}/naslednje-darovanje",
+							"host": [
+								"{{baseUrl}}"
+							],
+							"path": [
+								"api",
+								"krvodajalci",
+								"{{timKrvodajalecId}}",
+								"naslednje-darovanje"
+							]
+						},
+						"auth": {
+							"type": "bearer",
+							"bearer": [
+								{
+									"key": "token",
+									"value": "{{timToken}}",
+									"type": "string"
+								}
+							]
+						}
+					},
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"pm.test(\"Status 200 OK\", function () {",
+									"    pm.response.to.have.status(200);",
+									"});",
+									"const d = pm.response.json();",
+									"pm.test(\"Lahko daruje, čas je 0, ni zadnjega darovanja\", function () {",
+									"    pm.expect(d.lahkoDaruje).to.be.true;",
+									"    pm.expect(d.preostaleSekunde).to.eql(0);",
+									"    pm.expect(d.preostaliDnevi).to.eql(0);",
+									"    pm.expect(d.zadnjeDarovanje).to.be.null;",
+									"    pm.expect(d.naslednjeMozno).to.be.null;",
+									"});"
+								]
+							}
+						}
+					]
+				},
+				{
+					"name": "Priprava: darovanje pred 200 dnevi",
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							}
+						],
+						"url": {
+							"raw": "{{baseUrl}}/api/krvodajalci/{{timKrvodajalecId}}/darovanja",
+							"host": [
+								"{{baseUrl}}"
+							],
+							"path": [
+								"api",
+								"krvodajalci",
+								"{{timKrvodajalecId}}",
+								"darovanja"
+							]
+						},
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"datum\": \"{{timStari}}\",\n  \"lokacijaId\": 1\n}",
+							"options": {
+								"raw": {
+									"language": "json"
+								}
+							}
+						},
+						"auth": {
+							"type": "bearer",
+							"bearer": [
+								{
+									"key": "token",
+									"value": "{{timToken}}",
+									"type": "string"
+								}
+							]
+						}
+					},
+					"event": [
+						{
+							"listen": "prerequest",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"const d = new Date();",
+									"d.setUTCDate(d.getUTCDate() + (-200));",
+									"pm.collectionVariables.set(\"timStari\", d.toISOString().slice(0, 10));"
+								]
+							}
+						},
+						{
+							"listen": "test",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"pm.test(\"Status 201 Created\", function () {",
+									"    pm.response.to.have.status(201);",
+									"});"
+								]
+							}
+						}
+					]
+				},
+				{
+					"name": "Preveri s krvodajalcem, ki lahko daruje takoj (čas 0)",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "{{baseUrl}}/api/krvodajalci/{{timKrvodajalecId}}/naslednje-darovanje",
+							"host": [
+								"{{baseUrl}}"
+							],
+							"path": [
+								"api",
+								"krvodajalci",
+								"{{timKrvodajalecId}}",
+								"naslednje-darovanje"
+							]
+						},
+						"auth": {
+							"type": "bearer",
+							"bearer": [
+								{
+									"key": "token",
+									"value": "{{timToken}}",
+									"type": "string"
+								}
+							]
+						}
+					},
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"pm.test(\"Status 200 OK\", function () {",
+									"    pm.response.to.have.status(200);",
+									"});",
+									"const d = pm.response.json();",
+									"pm.test(\"Lahko daruje, preostali čas je 0\", function () {",
+									"    pm.expect(d.lahkoDaruje).to.be.true;",
+									"    pm.expect(d.preostaleSekunde).to.eql(0);",
+									"    pm.expect(d.preostaliDnevi).to.eql(0);",
+									"    pm.expect(d.zadnjeDarovanje).to.eql(pm.collectionVariables.get(\"timStari\"));",
+									"});"
+								]
+							}
+						}
+					]
+				},
+				{
+					"name": "Priprava: darovanje pred 10 dnevi",
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							}
+						],
+						"url": {
+							"raw": "{{baseUrl}}/api/krvodajalci/{{timKrvodajalecId}}/darovanja",
+							"host": [
+								"{{baseUrl}}"
+							],
+							"path": [
+								"api",
+								"krvodajalci",
+								"{{timKrvodajalecId}}",
+								"darovanja"
+							]
+						},
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"datum\": \"{{timNedavni}}\",\n  \"lokacijaId\": 1\n}",
+							"options": {
+								"raw": {
+									"language": "json"
+								}
+							}
+						},
+						"auth": {
+							"type": "bearer",
+							"bearer": [
+								{
+									"key": "token",
+									"value": "{{timToken}}",
+									"type": "string"
+								}
+							]
+						}
+					},
+					"event": [
+						{
+							"listen": "prerequest",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"const d = new Date();",
+									"d.setUTCDate(d.getUTCDate() + (-10));",
+									"pm.collectionVariables.set(\"timNedavni\", d.toISOString().slice(0, 10));"
+								]
+							}
+						},
+						{
+							"listen": "test",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"pm.test(\"Status 201 Created\", function () {",
+									"    pm.response.to.have.status(201);",
+									"});"
+								]
+							}
+						}
+					]
+				},
+				{
+					"name": "Preveri s krvodajalcem z nedavnim darovanjem (preostali čas > 0)",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "{{baseUrl}}/api/krvodajalci/{{timKrvodajalecId}}/naslednje-darovanje",
+							"host": [
+								"{{baseUrl}}"
+							],
+							"path": [
+								"api",
+								"krvodajalci",
+								"{{timKrvodajalecId}}",
+								"naslednje-darovanje"
+							]
+						},
+						"auth": {
+							"type": "bearer",
+							"bearer": [
+								{
+									"key": "token",
+									"value": "{{timToken}}",
+									"type": "string"
+								}
+							]
+						}
+					},
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"pm.test(\"Status 200 OK\", function () {",
+									"    pm.response.to.have.status(200);",
+									"});",
+									"const d = pm.response.json();",
+									"const nedavni = pm.collectionVariables.get(\"timNedavni\");",
+									"const [y, m, dan] = nedavni.split('-').map(Number);",
+									"const ciljMesec = m - 1 + 3;",
+									"const zadnjiDan = new Date(Date.UTC(y, ciljMesec + 1, 0)).getUTCDate();",
+									"const pricakovano = new Date(Date.UTC(y, ciljMesec, Math.min(dan, zadnjiDan))).toISOString().slice(0, 10);",
+									"pm.test(\"Ne more še darovati, preostali čas je večji od 0\", function () {",
+									"    pm.expect(d.lahkoDaruje).to.be.false;",
+									"    pm.expect(d.preostaleSekunde).to.be.above(0);",
+									"    pm.expect(d.preostaliDnevi).to.be.above(0);",
+									"});",
+									"pm.test(\"Šteje zadnje darovanje in razmik 3 mesecev\", function () {",
+									"    pm.expect(d.zadnjeDarovanje).to.eql(nedavni);",
+									"    pm.expect(d.naslednjeMozno).to.eql(pricakovano);",
+									"});"
+								]
+							}
+						}
+					]
+				},
+				{
+					"name": "Preveri timer drugega krvodajalca (zavrnitev)",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "{{baseUrl}}/api/krvodajalci/{{timKrvodajalecId}}/naslednje-darovanje",
+							"host": [
+								"{{baseUrl}}"
+							],
+							"path": [
+								"api",
+								"krvodajalci",
+								"{{timKrvodajalecId}}",
+								"naslednje-darovanje"
+							]
+						},
+						"auth": {
+							"type": "bearer",
+							"bearer": [
+								{
+									"key": "token",
+									"value": "{{krvodajalecToken}}",
+									"type": "string"
+								}
+							]
+						}
+					},
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"pm.test(\"Status 403 Forbidden\", function () {",
+									"    pm.response.to.have.status(403);",
+									"});"
+								]
+							}
+						}
+					]
+				},
+				{
+					"name": "Preveri timer brez prijave (zavrnitev)",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "{{baseUrl}}/api/krvodajalci/{{timKrvodajalecId}}/naslednje-darovanje",
+							"host": [
+								"{{baseUrl}}"
+							],
+							"path": [
+								"api",
+								"krvodajalci",
+								"{{timKrvodajalecId}}",
+								"naslednje-darovanje"
+							]
+						},
+						"auth": {
+							"type": "noauth"
+						}
+					},
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"pm.test(\"Status 401 Unauthorized\", function () {",
+									"    pm.response.to.have.status(401);",
+									"});"
+								]
+							}
+						}
+					]
+				}
+			]
+		},
+		{
+			"name": "26 Prejem nujnega vpoklica",
+			"item": [
+				{
+					"name": "Priprava: registracija krvodajalca s skupino AB-",
+					"request": {
+						"method": "POST",
+						"header": [],
+						"url": "{{baseUrl}}/api/auth/registracija",
+						"auth": {
+							"type": "noauth"
+						},
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"email\": \"vida{{ts}}@example.com\",\n  \"geslo\": \"{{geslo}}\",\n  \"ime\": \"Vida\",\n  \"priimek\": \"Vpoklic\",\n  \"telefon\": \"+386 40 123 456\",\n  \"spol\": \"Z\",\n  \"datumRojstva\": \"1995-04-12\",\n  \"krvnaSkupina\": \"AB-\"\n}",
+							"options": {
+								"raw": {
+									"language": "json"
+								}
+							}
+						}
+					},
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"pm.test(\"Status 201 Created\", function () {",
+									"    pm.response.to.have.status(201);",
+									"});",
+									"pm.collectionVariables.set(\"vpkMojaToken\", pm.response.json().zeton);"
+								]
+							}
+						}
+					]
+				},
+				{
+					"name": "Priprava: registracija krvodajalca s skupino B+",
+					"request": {
+						"method": "POST",
+						"header": [],
+						"url": "{{baseUrl}}/api/auth/registracija",
+						"auth": {
+							"type": "noauth"
+						},
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"email\": \"rok{{ts}}@example.com\",\n  \"geslo\": \"{{geslo}}\",\n  \"ime\": \"Rok\",\n  \"priimek\": \"Vpoklic\",\n  \"telefon\": \"+386 40 123 456\",\n  \"spol\": \"Z\",\n  \"datumRojstva\": \"1995-04-12\",\n  \"krvnaSkupina\": \"B+\"\n}",
+							"options": {
+								"raw": {
+									"language": "json"
+								}
+							}
+						}
+					},
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"pm.test(\"Status 201 Created\", function () {",
+									"    pm.response.to.have.status(201);",
+									"});",
+									"pm.collectionVariables.set(\"vpkDrugaToken\", pm.response.json().zeton);"
+								]
+							}
+						}
+					]
+				},
+				{
+					"name": "Priprava: ustvarjanje nujnega vpoklica za AB-",
+					"request": {
+						"method": "POST",
+						"header": [],
+						"url": "{{baseUrl}}/api/vpoklici",
+						"auth": {
+							"type": "bearer",
+							"bearer": [
+								{
+									"key": "token",
+									"value": "{{adminToken}}",
+									"type": "string"
+								}
+							]
+						},
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"krvnaSkupina\": \"AB-\",\n  \"sporocilo\": \"Primanjkuje krvi skupine AB-, pridite čim prej.\"\n}",
+							"options": {
+								"raw": {
+									"language": "json"
+								}
+							}
+						}
+					},
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"pm.test(\"Status 201 Created\", function () {",
+									"    pm.response.to.have.status(201);",
+									"});",
+									"const v = pm.response.json();",
+									"pm.collectionVariables.set(\"vpkId\", v.id);",
+									"pm.test(\"Vpoklic je aktiven in nekdo je obveščen\", function () {",
+									"    pm.expect(v.aktiven).to.eql(true);",
+									"    pm.expect(v.obvescenihKrvodajalcev).to.be.at.least(1);",
+									"});"
+								]
+							}
+						}
+					]
+				},
+				{
+					"name": "Preveri z aktivnim vpoklicem za mojo krvno skupino (obvestilo prejeto)",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": "{{baseUrl}}/api/obvestila",
+						"auth": {
+							"type": "bearer",
+							"bearer": [
+								{
+									"key": "token",
+									"value": "{{vpkMojaToken}}",
+									"type": "string"
+								}
+							]
+						}
+					},
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"pm.test(\"Status 200 OK\", function () {",
+									"    pm.response.to.have.status(200);",
+									"});",
+									"const o = pm.response.json().find(x => x.nujniVpoklicId == pm.collectionVariables.get(\"vpkId\"));",
+									"pm.test(\"Obvestilo o vpoklicu prejeto\", function () {",
+									"    pm.expect(o).to.not.be.undefined;",
+									"    pm.expect(o.vsebina).to.include(\"AB-\");",
+									"    pm.expect(o.prebrano).to.eql(false);",
+									"});"
+								]
+							}
+						}
+					]
+				},
+				{
+					"name": "Preveri z vpoklicem za drugo krvno skupino (brez obvestila)",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": "{{baseUrl}}/api/obvestila",
+						"auth": {
+							"type": "bearer",
+							"bearer": [
+								{
+									"key": "token",
+									"value": "{{vpkDrugaToken}}",
+									"type": "string"
+								}
+							]
+						}
+					},
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"pm.test(\"Status 200 OK\", function () {",
+									"    pm.response.to.have.status(200);",
+									"});",
+									"const o = pm.response.json().find(x => x.nujniVpoklicId == pm.collectionVariables.get(\"vpkId\"));",
+									"pm.test(\"Krvodajalec druge skupine nima obvestila\", function () {",
+									"    pm.expect(o).to.be.undefined;",
+									"});"
+								]
+							}
+						}
+					]
+				},
+				{
+					"name": "Priprava: zaključitev vpoklica",
+					"request": {
+						"method": "POST",
+						"header": [],
+						"url": "{{baseUrl}}/api/vpoklici/{{vpkId}}/zakljucitev",
+						"auth": {
+							"type": "bearer",
+							"bearer": [
+								{
+									"key": "token",
+									"value": "{{adminToken}}",
+									"type": "string"
+								}
+							]
+						}
+					},
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"pm.test(\"Status 200 OK\", function () {",
+									"    pm.response.to.have.status(200);",
+									"});",
+									"pm.test(\"Vpoklic je zaključen\", function () {",
+									"    pm.expect(pm.response.json().aktiven).to.eql(false);",
+									"});"
+								]
+							}
+						}
+					]
+				},
+				{
+					"name": "Priprava: registracija novega krvodajalca s skupino AB-",
+					"request": {
+						"method": "POST",
+						"header": [],
+						"url": "{{baseUrl}}/api/auth/registracija",
+						"auth": {
+							"type": "noauth"
+						},
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"email\": \"nika{{ts}}@example.com\",\n  \"geslo\": \"{{geslo}}\",\n  \"ime\": \"Nika\",\n  \"priimek\": \"Vpoklic\",\n  \"telefon\": \"+386 40 123 456\",\n  \"spol\": \"Z\",\n  \"datumRojstva\": \"1995-04-12\",\n  \"krvnaSkupina\": \"AB-\"\n}",
+							"options": {
+								"raw": {
+									"language": "json"
+								}
+							}
+						}
+					},
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"pm.test(\"Status 201 Created\", function () {",
+									"    pm.response.to.have.status(201);",
+									"});",
+									"pm.collectionVariables.set(\"vpkNoviToken\", pm.response.json().zeton);"
+								]
+							}
+						}
+					]
+				},
+				{
+					"name": "Preveri z zaključenim vpoklicem (brez novih obvestil)",
+					"request": {
+						"method": "POST",
+						"header": [],
+						"url": "{{baseUrl}}/api/vpoklici/{{vpkId}}/obvestila",
+						"auth": {
+							"type": "bearer",
+							"bearer": [
+								{
+									"key": "token",
+									"value": "{{adminToken}}",
+									"type": "string"
+								}
+							]
+						}
+					},
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"pm.test(\"Status 409 Conflict\", function () {",
+									"    pm.response.to.have.status(409);",
+									"});"
+								]
+							}
+						}
+					]
+				},
+				{
+					"name": "Preveri, da novi krvodajalec ni dobil obvestila",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": "{{baseUrl}}/api/obvestila",
+						"auth": {
+							"type": "bearer",
+							"bearer": [
+								{
+									"key": "token",
+									"value": "{{vpkNoviToken}}",
+									"type": "string"
+								}
+							]
+						}
+					},
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"pm.test(\"Status 200 OK\", function () {",
+									"    pm.response.to.have.status(200);",
+									"});",
+									"const o = pm.response.json().find(x => x.nujniVpoklicId == pm.collectionVariables.get(\"vpkId\"));",
+									"pm.test(\"Novi krvodajalec nima obvestila zaključenega vpoklica\", function () {",
+									"    pm.expect(o).to.be.undefined;",
+									"});"
+								]
+							}
+						}
+					]
+				},
+				{
+					"name": "Preveri, da je vpoklic med zaključenimi",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": "{{baseUrl}}/api/vpoklici?aktiven=false",
+						"auth": {
+							"type": "bearer",
+							"bearer": [
+								{
+									"key": "token",
+									"value": "{{adminToken}}",
+									"type": "string"
+								}
+							]
+						}
+					},
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"pm.test(\"Status 200 OK\", function () {",
+									"    pm.response.to.have.status(200);",
+									"});",
+									"pm.test(\"Vpoklic je v seznamu zaključenih\", function () {",
+									"    pm.expect(pm.response.json().map(x => x.id)).to.include(Number(pm.collectionVariables.get(\"vpkId\")));",
+									"});"
+								]
+							}
+						}
+					]
+				},
+				{
+					"name": "Preveri ponovno zaključitev (zavrnitev)",
+					"request": {
+						"method": "POST",
+						"header": [],
+						"url": "{{baseUrl}}/api/vpoklici/{{vpkId}}/zakljucitev",
+						"auth": {
+							"type": "bearer",
+							"bearer": [
+								{
+									"key": "token",
+									"value": "{{adminToken}}",
+									"type": "string"
+								}
+							]
+						}
+					},
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"pm.test(\"Status 409 Conflict\", function () {",
+									"    pm.response.to.have.status(409);",
+									"});"
+								]
+							}
+						}
+					]
+				},
+				{
+					"name": "Preveri z neveljavno krvno skupino (napaka 400)",
+					"request": {
+						"method": "POST",
+						"header": [],
+						"url": "{{baseUrl}}/api/vpoklici",
+						"auth": {
+							"type": "bearer",
+							"bearer": [
+								{
+									"key": "token",
+									"value": "{{adminToken}}",
+									"type": "string"
+								}
+							]
+						},
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"krvnaSkupina\": \"C+\",\n  \"sporocilo\": \"Test\"\n}",
+							"options": {
+								"raw": {
+									"language": "json"
+								}
+							}
+						}
+					},
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"pm.test(\"Status 400 Bad Request\", function () {",
+									"    pm.response.to.have.status(400);",
+									"});"
+								]
+							}
+						}
+					]
+				},
+				{
+					"name": "Preveri z neobstoječim vpoklicem (napaka 404)",
+					"request": {
+						"method": "POST",
+						"header": [],
+						"url": "{{baseUrl}}/api/vpoklici/999999/zakljucitev",
+						"auth": {
+							"type": "bearer",
+							"bearer": [
+								{
+									"key": "token",
+									"value": "{{adminToken}}",
+									"type": "string"
+								}
+							]
+						}
+					},
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"pm.test(\"Status 404 Not Found\", function () {",
+									"    pm.response.to.have.status(404);",
+									"});"
+								]
+							}
+						}
+					]
+				},
+				{
+					"name": "Preveri s klicem brez prijave (zavrnitev)",
+					"request": {
+						"method": "POST",
+						"header": [],
+						"url": "{{baseUrl}}/api/vpoklici",
+						"auth": {
+							"type": "noauth"
+						},
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"krvnaSkupina\": \"AB-\",\n  \"sporocilo\": \"Primanjkuje krvi skupine AB-, pridite čim prej.\"\n}",
+							"options": {
+								"raw": {
+									"language": "json"
+								}
+							}
+						}
+					},
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"pm.test(\"Status 401 Unauthorized\", function () {",
+									"    pm.response.to.have.status(401);",
+									"});"
+								]
+							}
+						}
+					]
+				},
+				{
+					"name": "Preveri s klicem krvodajalca (zavrnitev)",
+					"request": {
+						"method": "POST",
+						"header": [],
+						"url": "{{baseUrl}}/api/vpoklici",
+						"auth": {
+							"type": "bearer",
+							"bearer": [
+								{
+									"key": "token",
+									"value": "{{vpkMojaToken}}",
+									"type": "string"
+								}
+							]
+						},
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"krvnaSkupina\": \"AB-\",\n  \"sporocilo\": \"Primanjkuje krvi skupine AB-, pridite čim prej.\"\n}",
+							"options": {
+								"raw": {
+									"language": "json"
+								}
+							}
+						}
+					},
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"pm.test(\"Status 403 Forbidden\", function () {",
+									"    pm.response.to.have.status(403);",
+									"});"
+								]
+							}
+						}
+					]
+				}
+			]
 		}
 	],
 	"auth": {
@@ -8869,6 +12292,122 @@
 		},
 		{
 			"key": "zdravnik2Token",
+			"value": ""
+		},
+		{
+			"key": "darEmail",
+			"value": ""
+		},
+		{
+			"key": "darKrvodajalecId",
+			"value": ""
+		},
+		{
+			"key": "darToken",
+			"value": ""
+		},
+		{
+			"key": "darLokacijaId",
+			"value": ""
+		},
+		{
+			"key": "darDatum",
+			"value": ""
+		},
+		{
+			"key": "darDatumPrihodnost",
+			"value": ""
+		},
+		{
+			"key": "darDatumStar",
+			"value": ""
+		},
+		{
+			"key": "obvEmail",
+			"value": ""
+		},
+		{
+			"key": "obvUporabnikId",
+			"value": ""
+		},
+		{
+			"key": "obvToken",
+			"value": ""
+		},
+		{
+			"key": "obvPrvoId",
+			"value": ""
+		},
+		{
+			"key": "obvDrugoId",
+			"value": ""
+		},
+		{
+			"key": "obvTretjeId",
+			"value": ""
+		},
+		{
+			"key": "timEmail",
+			"value": ""
+		},
+		{
+			"key": "timKrvodajalecId",
+			"value": ""
+		},
+		{
+			"key": "timToken",
+			"value": ""
+		},
+		{
+			"key": "timStari",
+			"value": ""
+		},
+		{
+			"key": "timNedavni",
+			"value": ""
+		},
+		{
+			"key": "odpPrazen",
+			"value": ""
+		},
+		{
+			"key": "odpPoln",
+			"value": ""
+		},
+		{
+			"key": "odpDarovanjeAna",
+			"value": ""
+		},
+		{
+			"key": "odpDarovanjeBor",
+			"value": ""
+		},
+		{
+			"key": "zamNoviZdravnikId",
+			"value": ""
+		},
+		{
+			"key": "zamZRezervacijo",
+			"value": ""
+		},
+		{
+			"key": "zamBrezRezervacije",
+			"value": ""
+		},
+		{
+			"key": "vpkMojaToken",
+			"value": ""
+		},
+		{
+			"key": "vpkDrugaToken",
+			"value": ""
+		},
+		{
+			"key": "vpkNoviToken",
+			"value": ""
+		},
+		{
+			"key": "vpkId",
 			"value": ""
 		}
 	]

@@ -54,7 +54,7 @@ public class TerminiController : ControllerBase
 
         var seznam = await query
             .OrderBy(t => t.DatumCasDogodka)
-            .Select(t => new TerminDto(t.Id, t.LokacijaDarovanjaId, t.ZdravnikId, t.DatumCasDogodka, t.ProstaMesta))
+            .Select(t => new TerminDto(t.Id, t.LokacijaDarovanjaId, t.ZdravnikId, t.DatumCasDogodka, t.ProstaMesta, t.Odpovedan))
             .ToListAsync();
 
         return Ok(seznam);
@@ -110,7 +110,7 @@ public class TerminiController : ControllerBase
 
         // Termin hrani samo začetek, zato gledamo, ali kak obstoječ začetek pade v [od, konec)
         var konecZadnjega = zacetki[^1] + trajanje;
-        if (await _db.Termini.AnyAsync(t => t.ZdravnikId == zdravnik.Id
+        if (await _db.Termini.AnyAsync(t => t.ZdravnikId == zdravnik.Id && !t.Odpovedan
                 && t.DatumCasDogodka >= od && t.DatumCasDogodka < konecZadnjega))
             return Conflict("Urnik se prekriva z že obstoječimi termini.");   // 409
 
@@ -126,7 +126,7 @@ public class TerminiController : ControllerBase
         await _db.SaveChangesAsync();
 
         var rezultat = termini
-            .Select(t => new TerminDto(t.Id, t.LokacijaDarovanjaId, t.ZdravnikId, t.DatumCasDogodka, t.ProstaMesta))
+            .Select(t => new TerminDto(t.Id, t.LokacijaDarovanjaId, t.ZdravnikId, t.DatumCasDogodka, t.ProstaMesta, t.Odpovedan))
             .ToList();
 
         return Created($"/api/termini/moji?lokacijaId={lokacijaId}", rezultat);   // 201
@@ -148,6 +148,9 @@ public class TerminiController : ControllerBase
         if (termin.ZdravnikId != zdravnik.Id || !await SmeUpravljatiLokacijo(zdravnik.Id, termin.LokacijaDarovanjaId))
             return StatusCode(StatusCodes.Status403Forbidden, "Tega termina ne smete urejati.");   // 403
 
+        if (termin.Odpovedan)
+            return Conflict("Termin je odpovedan, zato ga ni mogoče urejati.");
+
         var novCas = dto.DatumCasDogodka!.Value;
         var casSeSpreminja = novCas != termin.DatumCasDogodka;
 
@@ -157,7 +160,7 @@ public class TerminiController : ControllerBase
             return ValidationProblem(ModelState);   // 400
         }
 
-        if (casSeSpreminja && await _db.Termini.AnyAsync(t => t.Id != id
+        if (casSeSpreminja && await _db.Termini.AnyAsync(t => t.Id != id && !t.Odpovedan
                 && t.ZdravnikId == zdravnik.Id && t.DatumCasDogodka == novCas))
             return Conflict("Ob tem času že imate drug termin.");   // 409
 
@@ -218,6 +221,120 @@ public class TerminiController : ControllerBase
         return NoContent();
     }
 
+    [Authorize(Roles = Vloge.Zdravnik)]
+    [HttpPost("{id:int}/odpoved")]
+    public async Task<ActionResult<OdpovedTerminaDto>> Odpovej(int id)
+    {
+        var zdravnik = await TrenutniZdravnikAsync();
+        if (zdravnik == null)
+            return StatusCode(StatusCodes.Status403Forbidden, "Zdravnik ni najden.");
+
+        var termin = await _db.Termini.FindAsync(id);
+        if (termin == null)
+            return NotFound("Termin ne obstaja.");
+
+        if (termin.ZdravnikId != zdravnik.Id)
+            return StatusCode(StatusCodes.Status403Forbidden, "Tujega termina ne morete odpovedati.");
+
+        if (termin.Odpovedan)
+            return Conflict("Termin je že odpovedan.");
+
+        if (termin.DatumCasDogodka <= DateTime.UtcNow)
+            return Conflict("Termin je že potekel, odpoved ni več mogoča.");
+
+        var rezervacije = await _db.Darovanja
+            .Include(d => d.Krvodajalec)
+            .Where(d => d.TerminId == id && d.Status == StatusiDarovanja.Rezervirano)
+            .ToListAsync();
+
+        var cas = termin.DatumCasDogodka.ToString("d. M. yyyy 'ob' HH:mm", CultureInfo.InvariantCulture);
+        foreach (var d in rezervacije)
+        {
+            d.Status = StatusiDarovanja.Preklicano;
+            _db.Obvestila.Add(new Obvestilo
+            {
+                UporabnikId = d.Krvodajalec.UporabnikId,
+                TerminId = id,
+                PoslanoOb = DateTime.UtcNow,
+                Prebrano = false,
+                Vsebina = $"Vaš termin darovanja {cas} je bil odpovedan, ker zdravnik ne bo prisoten. " +
+                          "Vaša rezervacija je preklicana, prosimo, izberite nov termin."
+            });
+        }
+
+        termin.Odpovedan = true;
+        termin.ProstaMesta = 0;
+
+        try
+        {
+            await _db.SaveChangesAsync();
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            return Conflict("Termin se je medtem spremenil, poskusite znova.");
+        }
+
+        return Ok(new OdpovedTerminaDto(termin.Id, termin.DatumCasDogodka, rezervacije.Count));
+    }
+
+    [Authorize(Roles = Vloge.Admin)]
+    [HttpPut("{id:int}/zdravnik")]
+    public async Task<ActionResult<ZamenjavaZdravnikaRezultatDto>> ZamenjajZdravnika(int id, ZamenjavaZdravnikaDto dto)
+    {
+        var termin = await _db.Termini.FindAsync(id);
+        if (termin == null)
+            return NotFound("Termin ne obstaja.");
+
+        var novZdravnik = await _db.Zdravniki
+            .Include(z => z.Uporabnik)
+            .FirstOrDefaultAsync(z => z.Id == dto.ZdravnikId);
+        if (novZdravnik == null || !novZdravnik.Uporabnik.Aktiven)
+        {
+            ModelState.AddModelError(nameof(dto.ZdravnikId), "Zdravnik ne obstaja ali ni aktiven.");
+            return ValidationProblem(ModelState);
+        }
+
+        if (termin.Odpovedan)
+            return Conflict("Termin je odpovedan.");
+
+        if (termin.DatumCasDogodka <= DateTime.UtcNow)
+            return Conflict("Termin je že potekel.");
+
+        if (termin.ZdravnikId == novZdravnik.Id)
+            return Conflict("Ta zdravnik že vodi termin.");
+
+        if (!await SmeUpravljatiLokacijo(novZdravnik.Id, termin.LokacijaDarovanjaId))
+            return Conflict("Zdravnik nima dovoljenja za lokacijo termina.");
+
+        if (await _db.Termini.AnyAsync(t => t.Id != id && !t.Odpovedan
+                && t.ZdravnikId == novZdravnik.Id && t.DatumCasDogodka == termin.DatumCasDogodka))
+            return Conflict("Zdravnik ima ob tem času že drug termin.");
+
+        var uporabnikIds = await _db.Darovanja
+            .Where(d => d.TerminId == id && d.Status == StatusiDarovanja.Rezervirano)
+            .Select(d => d.Krvodajalec.UporabnikId)
+            .ToListAsync();
+
+        var imeZdravnika = $"{novZdravnik.Ime} {novZdravnik.Priimek}";
+        var cas = termin.DatumCasDogodka.ToString("d. M. yyyy 'ob' HH:mm", CultureInfo.InvariantCulture);
+        foreach (var uporabnikId in uporabnikIds)
+        {
+            _db.Obvestila.Add(new Obvestilo
+            {
+                UporabnikId = uporabnikId,
+                TerminId = id,
+                PoslanoOb = DateTime.UtcNow,
+                Prebrano = false,
+                Vsebina = $"Zdravnik za vaš termin darovanja {cas} je bil zamenjan. Novi zdravnik: {imeZdravnika}."
+            });
+        }
+
+        termin.ZdravnikId = novZdravnik.Id;
+        await _db.SaveChangesAsync();
+
+        return Ok(new ZamenjavaZdravnikaRezultatDto(termin.Id, novZdravnik.Id, imeZdravnika, uporabnikIds.Count));
+    }
+
     // #16 Naročanje na termin (krvodajalec)
     // POST /api/termini/12/rezervacija
     // prost → 201, zaseden ali že rezerviran → 409, neobstoječ → 404
@@ -237,6 +354,9 @@ public class TerminiController : ControllerBase
         var termin = await _db.Termini.FindAsync(id);
         if (termin == null)
             return NotFound("Termin ne obstaja.");   // 404
+
+        if (termin.Odpovedan)
+            return Conflict("Termin je odpovedan.");
 
         if (termin.DatumCasDogodka <= DateTime.UtcNow)
             return Conflict("Termin je že potekel.");   // 409

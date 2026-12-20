@@ -37,4 +37,5 @@ public class LokacijaDarovanja
     public bool Aktivna { get; set; } = true;
 
     public ICollection<Termin> Termini { get; set; } = new List<Termin>();
+    public ICollection<Darovanje> Darovanja { get; set; } = new List<Darovanje>();
 }

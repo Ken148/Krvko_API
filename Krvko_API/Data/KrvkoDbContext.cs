@@ -21,6 +21,7 @@ public class KrvkoDbContext : DbContext
     public DbSet<Obvestilo> Obvestila => Set<Obvestilo>();
     public DbSet<ZdravstveniPregled> ZdravstveniPregledi => Set<ZdravstveniPregled>();
     public DbSet<ZdravnikLokacija> ZdravnikLokacije => Set<ZdravnikLokacija>();
+    public DbSet<NujniVpoklic> NujniVpoklici => Set<NujniVpoklic>();
 
     // Tu povemo stvari, ki jih EF iz samih modelov ne more (zanesljivo) uganiti
     protected override void OnModelCreating(ModelBuilder modelBuilder)
@@ -61,6 +62,14 @@ public class KrvkoDbContext : DbContext
             .HasOne(d => d.PotrdilZdravnik).WithMany(z => z.PotrjenaDarovanja)
             .HasForeignKey(d => d.PotrdilZdravnikId)
             .OnDelete(DeleteBehavior.SetNull);
+
+        modelBuilder.Entity<Darovanje>()
+            .HasOne(d => d.LokacijaDarovanja).WithMany(l => l.Darovanja)
+            .HasForeignKey(d => d.LokacijaDarovanjaId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        modelBuilder.Entity<Darovanje>()
+            .HasIndex(d => new { d.KrvodajalecId, d.DatumDarovanja }).IsUnique();
 
         // ---------- Zdravstveni pregled ----------
         // Vsako darovanje ima največ en zdravstveni pregled (1:1)
@@ -141,5 +150,10 @@ public class KrvkoDbContext : DbContext
             .WithMany()
             .HasForeignKey(zl => zl.LokacijaDarovanjaId)
             .OnDelete(DeleteBehavior.Restrict);
+
+        modelBuilder.Entity<Obvestilo>()
+            .HasOne(o => o.NujniVpoklic).WithMany(v => v.Obvestila)
+            .HasForeignKey(o => o.NujniVpoklicId)
+            .OnDelete(DeleteBehavior.SetNull);
     }
 }
