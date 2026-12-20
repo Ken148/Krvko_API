@@ -76,6 +76,10 @@ namespace Krvko_API.Migrations
                         .HasColumnType("datetime(6)")
                         .HasColumnName("potrdilo_izdano_ob");
 
+                    b.Property<DateTime?>("PotrjenoOb")
+                        .HasColumnType("datetime(6)")
+                        .HasColumnName("potrjeno_ob");
+
                     b.Property<string>("Status")
                         .IsRequired()
                         .HasColumnType("enum('rezervirano','opravljeno','preklicano')")
@@ -291,6 +295,7 @@ namespace Krvko_API.Migrations
                         .HasColumnName("TK_Lokacija_darovanja");
 
                     b.Property<int>("ProstaMesta")
+                        .IsConcurrencyToken()
                         .HasColumnType("int")
                         .HasColumnName("prosta_mesta");
 
