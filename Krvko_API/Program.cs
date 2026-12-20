@@ -37,7 +37,7 @@ if (jwt.Kljuc.Length < 32)
 builder.Services.AddSingleton(jwt);
 builder.Services.AddSingleton<ZetonStoritev>();
 
-// Kako API preveri žeton, ki ga odjemalec pošlje v glavi "Authorization: Bearer <žeton>"
+// Kako API preveri žeton, ki ga odjemalec pošlje v glavi "Authorization: Bearer <žeton>".
 builder.Services
     .AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     .AddJwtBearer(options =>
