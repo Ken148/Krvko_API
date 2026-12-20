@@ -298,4 +298,43 @@ public class KrvodajalciLokacijaPogojiTests
 		Assert.IsFalse(dto.Izpolnjuje);
 		Assert.AreEqual(2, dto.Razlogi.Count);
 	}
+
+	[TestMethod]
+	public async Task Test_PreveriPogoje_RocnoZapisanoDarovanje_SeUposteva()
+	{
+		// Darovanje, zapisano prek #21 (brez termina, samo datum_darovanja) pred 10 dnevi
+		var k = NovKrvodajalec("M");
+		var datum = Danes.AddDays(-10);
+		_db.Darovanja.Add(new Darovanje
+		{
+			KrvodajalecId = k.Id,
+			DatumDarovanja = datum,
+			Status = StatusiDarovanja.Opravljeno
+		});
+		await _db.SaveChangesAsync();
+
+		var dto = Vsebina(await _controller.PreveriPogoje(k.Id));
+
+		Assert.IsFalse(dto.Izpolnjuje);   // premajhen razmik
+		Assert.AreEqual(datum.ToDateTime(TimeOnly.MinValue), dto.ZadnjeDarovanje);
+	}
+
+	[TestMethod]
+	public async Task Test_PreveriPogoje_RocnoZapisanoStaroDarovanje_Izpolnjuje()
+	{
+		// Darovanje, zapisano prek #21 pred 200 dnevi – razmik je zadosten
+		var k = NovKrvodajalec("M");
+		_db.Darovanja.Add(new Darovanje
+		{
+			KrvodajalecId = k.Id,
+			DatumDarovanja = Danes.AddDays(-200),
+			Status = StatusiDarovanja.Opravljeno
+		});
+		await _db.SaveChangesAsync();
+
+		var dto = Vsebina(await _controller.PreveriPogoje(k.Id));
+
+		Assert.IsTrue(dto.Izpolnjuje);
+		Assert.IsNotNull(dto.ZadnjeDarovanje);
+	}
 }
