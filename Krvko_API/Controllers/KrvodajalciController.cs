@@ -216,10 +216,23 @@ public class KrvodajalciController : ControllerBase
         else if (starost > maxStarost)
             razlogi.Add($"Krvodajalec ne sme biti starejši od {maxStarost} let.");
 
-        // Zadnje OPRAVLJENO darovanje. Cast na (DateTime?), da Max nad praznim seznamom vrne null.
-        var zadnje = await _db.Darovanja
+        // Zadnje OPRAVLJENO darovanje. Upoštevamo darovanja prek termina (#16) IN
+        // ročno zapisana darovanja (#21, polje datum_darovanja) – enako kot timer (#25).
+        var opravljena = await _db.Darovanja
             .Where(d => d.KrvodajalecId == id && d.Status == StatusiDarovanja.Opravljeno)
-            .MaxAsync(d => (DateTime?)d.Termin.DatumCasDogodka);
+            .Select(d => new
+            {
+                d.DatumDarovanja,
+                TerminCas = d.Termin != null ? d.Termin.DatumCasDogodka : (DateTime?)null
+            })
+            .ToListAsync();
+
+        // Max nad praznim seznamom (ali samimi null) vrne null = še ni darovanj
+        var zadnje = opravljena
+            .Select(z => z.DatumDarovanja != null
+                ? z.DatumDarovanja.Value.ToDateTime(TimeOnly.MinValue)
+                : z.TerminCas)
+            .Max();
 
         DateTime? naslednje = null;
         if (zadnje != null)

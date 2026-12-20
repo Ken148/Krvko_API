@@ -6139,6 +6139,225 @@
 							}
 						}
 					]
+				},
+				{
+					"name": "Priprava: zapis darovanja pred 200 dnevi",
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							}
+						],
+						"url": {
+							"raw": "{{baseUrl}}/api/krvodajalci/{{krvodajalecId}}/darovanja",
+							"host": [
+								"{{baseUrl}}"
+							],
+							"path": [
+								"api",
+								"krvodajalci",
+								"{{krvodajalecId}}",
+								"darovanja"
+							]
+						},
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"datum\": \"{{pog15Datum}}\",\n  \"lokacijaId\": {{lokacijaAId}}\n}",
+							"options": {
+								"raw": {
+									"language": "json"
+								}
+							}
+						},
+						"auth": {
+							"type": "bearer",
+							"bearer": [
+								{
+									"key": "token",
+									"value": "{{krvodajalecToken}}",
+									"type": "string"
+								}
+							]
+						},
+						"description": "Krvodajalec prek #21 zabeleži darovanje pred 200 dnevi → 201."
+					},
+					"event": [
+						{
+							"listen": "prerequest",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"const d = new Date();",
+									"d.setUTCDate(d.getUTCDate() - 200);",
+									"pm.collectionVariables.set(\"pog15Datum\", d.toISOString().slice(0, 10));"
+								]
+							}
+						},
+						{
+							"listen": "test",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"pm.test(\"Status 201 Created\", function () {",
+									"    pm.response.to.have.status(201);",
+									"});"
+								]
+							}
+						}
+					]
+				},
+				{
+					"name": "Preveri z zadostnim razmikom od zadnjega darovanja (izpolnjuje)",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "{{baseUrl}}/api/krvodajalci/{{krvodajalecId}}/pogoji",
+							"host": [
+								"{{baseUrl}}"
+							],
+							"path": [
+								"api",
+								"krvodajalci",
+								"{{krvodajalecId}}",
+								"pogoji"
+							]
+						},
+						"description": "Od zadnjega darovanja je minilo več kot 3/4 mesece → izpolnjuje."
+					},
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"pm.test(\"Status 200 OK\", function () {",
+									"    pm.response.to.have.status(200);",
+									"});",
+									"const d = pm.response.json();",
+									"pm.test(\"Izpolnjuje pogoje (razmik je zadosten)\", function () {",
+									"    pm.expect(d.izpolnjuje).to.eql(true);",
+									"    pm.expect(d.razlogi).to.be.an(\"array\").that.is.empty;",
+									"});",
+									"pm.test(\"Upošteva zapisano darovanje\", function () {",
+									"    pm.expect(d.zadnjeDarovanje).to.include(pm.collectionVariables.get(\"pog15Datum\"));",
+									"});"
+								]
+							}
+						}
+					]
+				},
+				{
+					"name": "Priprava: zapis darovanja pred 10 dnevi",
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							}
+						],
+						"url": {
+							"raw": "{{baseUrl}}/api/krvodajalci/{{krvodajalecId}}/darovanja",
+							"host": [
+								"{{baseUrl}}"
+							],
+							"path": [
+								"api",
+								"krvodajalci",
+								"{{krvodajalecId}}",
+								"darovanja"
+							]
+						},
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"datum\": \"{{pog15Datum}}\",\n  \"lokacijaId\": {{lokacijaAId}}\n}",
+							"options": {
+								"raw": {
+									"language": "json"
+								}
+							}
+						},
+						"auth": {
+							"type": "bearer",
+							"bearer": [
+								{
+									"key": "token",
+									"value": "{{krvodajalecToken}}",
+									"type": "string"
+								}
+							]
+						},
+						"description": "Krvodajalec prek #21 zabeleži darovanje pred 10 dnevi → 201."
+					},
+					"event": [
+						{
+							"listen": "prerequest",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"const d = new Date();",
+									"d.setUTCDate(d.getUTCDate() - 10);",
+									"pm.collectionVariables.set(\"pog15Datum\", d.toISOString().slice(0, 10));"
+								]
+							}
+						},
+						{
+							"listen": "test",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"pm.test(\"Status 201 Created\", function () {",
+									"    pm.response.to.have.status(201);",
+									"});"
+								]
+							}
+						}
+					]
+				},
+				{
+					"name": "Preveri s premajhnim razmikom od zadnjega darovanja (ne izpolnjuje)",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "{{baseUrl}}/api/krvodajalci/{{krvodajalecId}}/pogoji",
+							"host": [
+								"{{baseUrl}}"
+							],
+							"path": [
+								"api",
+								"krvodajalci",
+								"{{krvodajalecId}}",
+								"pogoji"
+							]
+						},
+						"description": "Od zadnjega darovanja je minilo premalo časa → ne izpolnjuje, en razlog."
+					},
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"pm.test(\"Status 200 OK\", function () {",
+									"    pm.response.to.have.status(200);",
+									"});",
+									"const d = pm.response.json();",
+									"pm.test(\"Ne izpolnjuje pogojev zaradi premajhnega razmika\", function () {",
+									"    pm.expect(d.izpolnjuje).to.eql(false);",
+									"    pm.expect(d.razlogi).to.have.lengthOf(1);",
+									"});",
+									"pm.test(\"Zadnje darovanje je nedavno zapisano\", function () {",
+									"    pm.expect(d.zadnjeDarovanje).to.include(pm.collectionVariables.get(\"pog15Datum\"));",
+									"    pm.expect(d.naslednjeDarovanjeOd).to.not.be.null;",
+									"});"
+								]
+							}
+						}
+					]
 				}
 			],
 			"description": "Starost se preverja prek API-ja. Razmik od zadnjega darovanja (3 mesece M / 4 mesece Ž) je pokrit z unit testi PogojiDarovanjaTests, ker darovanj prek API-ja še ni mogoče ustvariti (pride z #16 Rezervacija in #19 Potrditev). Ko bosta na voljo, sem dodaj še Postman teste za 'zadosten' in 'premajhen' razmik."
@@ -12408,6 +12627,10 @@
 		},
 		{
 			"key": "vpkId",
+			"value": ""
+		},
+		{
+			"key": "pog15Datum",
 			"value": ""
 		}
 	]
