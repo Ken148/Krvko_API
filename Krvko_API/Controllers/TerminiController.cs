@@ -217,4 +217,86 @@ public class TerminiController : ControllerBase
         await _db.SaveChangesAsync();
         return NoContent();
     }
+
+    // #16 Naročanje na termin (krvodajalec)
+    // POST /api/termini/12/rezervacija
+    // prost → 201, zaseden ali že rezerviran → 409, neobstoječ → 404
+    [Authorize(Roles = Vloge.Krvodajalec)]
+    [HttpPost("{id:int}/rezervacija")]
+    public async Task<ActionResult<RezervacijaDto>> Rezerviraj(int id)
+    {
+        // Krvodajalca določimo iz žetona, da nihče ne more naročiti nekoga drugega
+        var vrednost = User.FindFirstValue("sub");
+        if (!int.TryParse(vrednost, out var uporabnikId))
+            return StatusCode(StatusCodes.Status403Forbidden, "Krvodajalec ni najden.");
+
+        var krvodajalec = await _db.Krvodajalci.FirstOrDefaultAsync(k => k.UporabnikId == uporabnikId);
+        if (krvodajalec == null)
+            return StatusCode(StatusCodes.Status403Forbidden, "Krvodajalec ni najden.");
+
+        var termin = await _db.Termini.FindAsync(id);
+        if (termin == null)
+            return NotFound("Termin ne obstaja.");   // 404
+
+        if (termin.DatumCasDogodka <= DateTime.UtcNow)
+            return Conflict("Termin je že potekel.");   // 409
+
+        // Preklicana rezervacija ne šteje – po preklicu se lahko naroči znova
+        if (await _db.Darovanja.AnyAsync(d => d.TerminId == id && d.KrvodajalecId == krvodajalec.Id
+                && d.Status != StatusiDarovanja.Preklicano))
+            return Conflict("Na ta termin ste že naročeni.");   // 409
+
+        if (termin.ProstaMesta <= 0)
+            return Conflict("Termin je zaseden.");   // 409
+
+        var darovanje = new Darovanje
+        {
+            KrvodajalecId = krvodajalec.Id,
+            TerminId = id,
+            Status = StatusiDarovanja.Rezervirano
+        };
+        _db.Darovanja.Add(darovanje);
+        termin.ProstaMesta--;
+
+        try
+        {
+            await _db.SaveChangesAsync();   // oboje se shrani v eni transakciji
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            // Nekdo je medtem spremenil število prostih mest
+            return Conflict("Termin se je medtem spremenil, poskusite znova.");
+        }
+
+        return StatusCode(StatusCodes.Status201Created,
+            new RezervacijaDto(darovanje.Id, id, termin.DatumCasDogodka, darovanje.Status));
+    }
+
+    // #19 Pregled rezervacij na terminu: zdravnik vidi, koga pričakovati, in id-je za potrditev
+    // GET /api/termini/12/rezervacije
+    // lasten termin → 200, tuj termin → 403, neobstoječ → 404 (odjavljene rezervacije niso v seznamu)
+    [Authorize(Roles = Vloge.Zdravnik)]
+    [HttpGet("{id:int}/rezervacije")]
+    public async Task<ActionResult<List<RezervacijaPregledDto>>> Rezervacije(int id)
+    {
+        var zdravnik = await TrenutniZdravnikAsync();
+        if (zdravnik == null)
+            return StatusCode(StatusCodes.Status403Forbidden, "Zdravnik ni najden.");
+
+        var termin = await _db.Termini.FindAsync(id);
+        if (termin == null)
+            return NotFound("Termin ne obstaja.");
+
+        if (termin.ZdravnikId != zdravnik.Id)
+            return StatusCode(StatusCodes.Status403Forbidden, "Tega termina ne vodite.");
+
+        var seznam = await _db.Darovanja
+            .Where(d => d.TerminId == id && d.Status != StatusiDarovanja.Preklicano)
+            .OrderBy(d => d.Krvodajalec.Priimek).ThenBy(d => d.Krvodajalec.Ime)
+            .Select(d => new RezervacijaPregledDto(d.Id, d.KrvodajalecId, d.Krvodajalec.Ime,
+                d.Krvodajalec.Priimek, d.Krvodajalec.KrvnaSkupina, d.Status, d.PotrjenoOb != null, d.PotrjenoOb))
+            .ToListAsync();
+
+        return Ok(seznam);
+    }
 }
