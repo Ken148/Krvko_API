@@ -10508,6 +10508,618 @@
 			]
 		},
 		{
+			"name": "24 Obveščanje o spremembi zdravnika",
+			"item": [
+				{
+					"name": "Priprava: dodajanje novega zdravnika",
+					"request": {
+						"method": "POST",
+						"header": [],
+						"url": "{{baseUrl}}/api/zdravniki",
+						"auth": {
+							"type": "bearer",
+							"bearer": [
+								{
+									"key": "token",
+									"value": "{{adminToken}}",
+									"type": "string"
+								}
+							]
+						},
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"email\": \"zdravnik3{{ts}}@krvko.si\",\n  \"geslo\": \"{{geslo}}\",\n  \"ime\": \"Petra\",\n  \"priimek\": \"Kovač\",\n  \"stLicence\": \"LIC3-{{ts}}\"\n}",
+							"options": {
+								"raw": {
+									"language": "json"
+								}
+							}
+						}
+					},
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"pm.test(\"Status 201 Created\", function () {",
+									"    pm.response.to.have.status(201);",
+									"});",
+									"pm.collectionVariables.set(\"zamNoviZdravnikId\", pm.response.json().id);"
+								]
+							}
+						}
+					]
+				},
+				{
+					"name": "Priprava: novemu zdravniku dodeli lokacijo",
+					"request": {
+						"method": "PUT",
+						"header": [],
+						"url": "{{baseUrl}}/api/zdravniki/{{zamNoviZdravnikId}}/lokacije",
+						"auth": {
+							"type": "bearer",
+							"bearer": [
+								{
+									"key": "token",
+									"value": "{{adminToken}}",
+									"type": "string"
+								}
+							]
+						},
+						"body": {
+							"mode": "raw",
+							"raw": "{ \"lokacijaIds\": [{{terminLokacijaId}}] }",
+							"options": {
+								"raw": {
+									"language": "json"
+								}
+							}
+						}
+					},
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"pm.test(\"Lokacija dodeljena\", function () {",
+									"    pm.expect(pm.response.code).to.be.oneOf([200, 204]);",
+									"});"
+								]
+							}
+						}
+					]
+				},
+				{
+					"name": "Priprava: termin z rezervacijo",
+					"request": {
+						"method": "POST",
+						"header": [],
+						"url": "{{baseUrl}}/api/termini/urnik",
+						"auth": {
+							"type": "bearer",
+							"bearer": [
+								{
+									"key": "token",
+									"value": "{{zdravnikToken}}",
+									"type": "string"
+								}
+							]
+						},
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"lokacijaId\": {{terminLokacijaId}},\n  \"od\": \"{{od}}\",\n  \"do\": \"{{do}}\",\n  \"trajanjeMinut\": 30,\n  \"prostaMesta\": 5\n}",
+							"options": {
+								"raw": {
+									"language": "json"
+								}
+							}
+						}
+					},
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"pm.test(\"Status 201 Created\", function () {",
+									"    pm.response.to.have.status(201);",
+									"});",
+									"pm.collectionVariables.set(\"zamZRezervacijo\", pm.response.json()[0].id);"
+								]
+							}
+						},
+						{
+							"listen": "prerequest",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"const d = new Date(Date.now() + (30 + 20) * 86400000);",
+									"const dan = d.toISOString().slice(0, 10);",
+									"pm.variables.set('od', dan + 'T08:00:00');",
+									"pm.variables.set('do', dan + 'T08:30:00');"
+								]
+							}
+						}
+					]
+				},
+				{
+					"name": "Priprava: termin brez rezervacije",
+					"request": {
+						"method": "POST",
+						"header": [],
+						"url": "{{baseUrl}}/api/termini/urnik",
+						"auth": {
+							"type": "bearer",
+							"bearer": [
+								{
+									"key": "token",
+									"value": "{{zdravnikToken}}",
+									"type": "string"
+								}
+							]
+						},
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"lokacijaId\": {{terminLokacijaId}},\n  \"od\": \"{{od}}\",\n  \"do\": \"{{do}}\",\n  \"trajanjeMinut\": 30,\n  \"prostaMesta\": 5\n}",
+							"options": {
+								"raw": {
+									"language": "json"
+								}
+							}
+						}
+					},
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"pm.test(\"Status 201 Created\", function () {",
+									"    pm.response.to.have.status(201);",
+									"});",
+									"pm.collectionVariables.set(\"zamBrezRezervacije\", pm.response.json()[0].id);"
+								]
+							}
+						},
+						{
+							"listen": "prerequest",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"const d = new Date(Date.now() + (30 + 21) * 86400000);",
+									"const dan = d.toISOString().slice(0, 10);",
+									"pm.variables.set('od', dan + 'T08:00:00');",
+									"pm.variables.set('do', dan + 'T08:30:00');"
+								]
+							}
+						}
+					]
+				},
+				{
+					"name": "Priprava: Ana rezervira termin",
+					"request": {
+						"method": "POST",
+						"header": [],
+						"url": "{{baseUrl}}/api/termini/{{zamZRezervacijo}}/rezervacija",
+						"auth": {
+							"type": "bearer",
+							"bearer": [
+								{
+									"key": "token",
+									"value": "{{anaToken}}",
+									"type": "string"
+								}
+							]
+						}
+					},
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"pm.test(\"Status 201 Created\", function () {",
+									"    pm.response.to.have.status(201);",
+									"});"
+								]
+							}
+						}
+					]
+				},
+				{
+					"name": "Preveri s spremembo zdravnika na terminu z rezervacijo (obvestilo ustvarjeno)",
+					"request": {
+						"method": "PUT",
+						"header": [],
+						"url": "{{baseUrl}}/api/termini/{{zamZRezervacijo}}/zdravnik",
+						"auth": {
+							"type": "bearer",
+							"bearer": [
+								{
+									"key": "token",
+									"value": "{{adminToken}}",
+									"type": "string"
+								}
+							]
+						},
+						"body": {
+							"mode": "raw",
+							"raw": "{ \"zdravnikId\": {{zamNoviZdravnikId}} }",
+							"options": {
+								"raw": {
+									"language": "json"
+								}
+							}
+						}
+					},
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"pm.test(\"Status 200 OK\", function () {",
+									"    pm.response.to.have.status(200);",
+									"});",
+									"const r = pm.response.json();",
+									"pm.test(\"Obveščen je 1 krvodajalec\", function () {",
+									"    pm.expect(r.obvescenihKrvodajalcev).to.eql(1);",
+									"    pm.expect(r.zdravnikId).to.eql(Number(pm.collectionVariables.get(\"zamNoviZdravnikId\")));",
+									"});"
+								]
+							}
+						}
+					]
+				},
+				{
+					"name": "Preveri, da je Ana dobila obvestilo",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": "{{baseUrl}}/api/obvestila",
+						"auth": {
+							"type": "bearer",
+							"bearer": [
+								{
+									"key": "token",
+									"value": "{{anaToken}}",
+									"type": "string"
+								}
+							]
+						}
+					},
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"pm.test(\"Status 200 OK\", function () {",
+									"    pm.response.to.have.status(200);",
+									"});",
+									"const o = pm.response.json().find(x => x.terminId == pm.collectionVariables.get(\"zamZRezervacijo\") && x.vsebina.includes(\"zamenjan\"));",
+									"pm.test(\"Obvestilo o zamenjavi zdravnika obstaja\", function () {",
+									"    pm.expect(o).to.not.be.undefined;",
+									"    pm.expect(o.vsebina).to.include(\"Petra Kovač\");",
+									"    pm.expect(o.prebrano).to.eql(false);",
+									"});"
+								]
+							}
+						}
+					]
+				},
+				{
+					"name": "Preveri, da Bor ni dobil obvestila",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": "{{baseUrl}}/api/obvestila",
+						"auth": {
+							"type": "bearer",
+							"bearer": [
+								{
+									"key": "token",
+									"value": "{{borToken}}",
+									"type": "string"
+								}
+							]
+						}
+					},
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"pm.test(\"Status 200 OK\", function () {",
+									"    pm.response.to.have.status(200);",
+									"});",
+									"const o = pm.response.json().find(x => x.terminId == pm.collectionVariables.get(\"zamZRezervacijo\"));",
+									"pm.test(\"Bor nima obvestila za ta termin\", function () {",
+									"    pm.expect(o).to.be.undefined;",
+									"});"
+								]
+							}
+						}
+					]
+				},
+				{
+					"name": "Preveri s terminom brez rezervacije (brez obvestila)",
+					"request": {
+						"method": "PUT",
+						"header": [],
+						"url": "{{baseUrl}}/api/termini/{{zamBrezRezervacije}}/zdravnik",
+						"auth": {
+							"type": "bearer",
+							"bearer": [
+								{
+									"key": "token",
+									"value": "{{adminToken}}",
+									"type": "string"
+								}
+							]
+						},
+						"body": {
+							"mode": "raw",
+							"raw": "{ \"zdravnikId\": {{zamNoviZdravnikId}} }",
+							"options": {
+								"raw": {
+									"language": "json"
+								}
+							}
+						}
+					},
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"pm.test(\"Status 200 OK\", function () {",
+									"    pm.response.to.have.status(200);",
+									"});",
+									"pm.test(\"Nihče ni obveščen\", function () {",
+									"    pm.expect(pm.response.json().obvescenihKrvodajalcev).to.eql(0);",
+									"});"
+								]
+							}
+						}
+					]
+				},
+				{
+					"name": "Preveri, da termin ni več pri starem zdravniku",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": "{{baseUrl}}/api/termini/moji?lokacijaId={{terminLokacijaId}}",
+						"auth": {
+							"type": "bearer",
+							"bearer": [
+								{
+									"key": "token",
+									"value": "{{zdravnikToken}}",
+									"type": "string"
+								}
+							]
+						}
+					},
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"pm.test(\"Status 200 OK\", function () {",
+									"    pm.response.to.have.status(200);",
+									"});",
+									"const ids = pm.response.json().map(x => x.id);",
+									"pm.test(\"Termina ni med starimi termini\", function () {",
+									"    pm.expect(ids).to.not.include(Number(pm.collectionVariables.get(\"zamZRezervacijo\")));",
+									"    pm.expect(ids).to.not.include(Number(pm.collectionVariables.get(\"zamBrezRezervacije\")));",
+									"});"
+								]
+							}
+						}
+					]
+				},
+				{
+					"name": "Preveri z istim zdravnikom (zavrnitev)",
+					"request": {
+						"method": "PUT",
+						"header": [],
+						"url": "{{baseUrl}}/api/termini/{{zamZRezervacijo}}/zdravnik",
+						"auth": {
+							"type": "bearer",
+							"bearer": [
+								{
+									"key": "token",
+									"value": "{{adminToken}}",
+									"type": "string"
+								}
+							]
+						},
+						"body": {
+							"mode": "raw",
+							"raw": "{ \"zdravnikId\": {{zamNoviZdravnikId}} }",
+							"options": {
+								"raw": {
+									"language": "json"
+								}
+							}
+						}
+					},
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"pm.test(\"Status 409 Conflict\", function () {",
+									"    pm.response.to.have.status(409);",
+									"});"
+								]
+							}
+						}
+					]
+				},
+				{
+					"name": "Preveri z neobstoječim zdravnikom (napaka 400)",
+					"request": {
+						"method": "PUT",
+						"header": [],
+						"url": "{{baseUrl}}/api/termini/{{zamZRezervacijo}}/zdravnik",
+						"auth": {
+							"type": "bearer",
+							"bearer": [
+								{
+									"key": "token",
+									"value": "{{adminToken}}",
+									"type": "string"
+								}
+							]
+						},
+						"body": {
+							"mode": "raw",
+							"raw": "{ \"zdravnikId\": 999999 }",
+							"options": {
+								"raw": {
+									"language": "json"
+								}
+							}
+						}
+					},
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"pm.test(\"Status 400 Bad Request\", function () {",
+									"    pm.response.to.have.status(400);",
+									"});"
+								]
+							}
+						}
+					]
+				},
+				{
+					"name": "Preveri z neobstoječim terminom (napaka 404)",
+					"request": {
+						"method": "PUT",
+						"header": [],
+						"url": "{{baseUrl}}/api/termini/999999/zdravnik",
+						"auth": {
+							"type": "bearer",
+							"bearer": [
+								{
+									"key": "token",
+									"value": "{{adminToken}}",
+									"type": "string"
+								}
+							]
+						},
+						"body": {
+							"mode": "raw",
+							"raw": "{ \"zdravnikId\": {{zamNoviZdravnikId}} }",
+							"options": {
+								"raw": {
+									"language": "json"
+								}
+							}
+						}
+					},
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"pm.test(\"Status 404 Not Found\", function () {",
+									"    pm.response.to.have.status(404);",
+									"});"
+								]
+							}
+						}
+					]
+				},
+				{
+					"name": "Preveri s klicem brez prijave (zavrnitev)",
+					"request": {
+						"method": "PUT",
+						"header": [],
+						"url": "{{baseUrl}}/api/termini/{{zamZRezervacijo}}/zdravnik",
+						"auth": {
+							"type": "noauth"
+						},
+						"body": {
+							"mode": "raw",
+							"raw": "{ \"zdravnikId\": {{zamNoviZdravnikId}} }",
+							"options": {
+								"raw": {
+									"language": "json"
+								}
+							}
+						}
+					},
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"pm.test(\"Status 401 Unauthorized\", function () {",
+									"    pm.response.to.have.status(401);",
+									"});"
+								]
+							}
+						}
+					]
+				},
+				{
+					"name": "Preveri s klicem zdravnika (zavrnitev)",
+					"request": {
+						"method": "PUT",
+						"header": [],
+						"url": "{{baseUrl}}/api/termini/{{zamZRezervacijo}}/zdravnik",
+						"auth": {
+							"type": "bearer",
+							"bearer": [
+								{
+									"key": "token",
+									"value": "{{zdravnikToken}}",
+									"type": "string"
+								}
+							]
+						},
+						"body": {
+							"mode": "raw",
+							"raw": "{ \"zdravnikId\": {{zamNoviZdravnikId}} }",
+							"options": {
+								"raw": {
+									"language": "json"
+								}
+							}
+						}
+					},
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"pm.test(\"Status 403 Forbidden\", function () {",
+									"    pm.response.to.have.status(403);",
+									"});"
+								]
+							}
+						}
+					]
+				}
+			]
+		},
+		{
 			"name": "25 Timer do naslednjega možnega darovanja",
 			"item": [
 				{
@@ -11234,6 +11846,18 @@
 		},
 		{
 			"key": "odpDarovanjeBor",
+			"value": ""
+		},
+		{
+			"key": "zamNoviZdravnikId",
+			"value": ""
+		},
+		{
+			"key": "zamZRezervacijo",
+			"value": ""
+		},
+		{
+			"key": "zamBrezRezervacije",
 			"value": ""
 		}
 	]

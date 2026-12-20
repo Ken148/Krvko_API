@@ -277,6 +277,64 @@ public class TerminiController : ControllerBase
         return Ok(new OdpovedTerminaDto(termin.Id, termin.DatumCasDogodka, rezervacije.Count));
     }
 
+    [Authorize(Roles = Vloge.Admin)]
+    [HttpPut("{id:int}/zdravnik")]
+    public async Task<ActionResult<ZamenjavaZdravnikaRezultatDto>> ZamenjajZdravnika(int id, ZamenjavaZdravnikaDto dto)
+    {
+        var termin = await _db.Termini.FindAsync(id);
+        if (termin == null)
+            return NotFound("Termin ne obstaja.");
+
+        var novZdravnik = await _db.Zdravniki
+            .Include(z => z.Uporabnik)
+            .FirstOrDefaultAsync(z => z.Id == dto.ZdravnikId);
+        if (novZdravnik == null || !novZdravnik.Uporabnik.Aktiven)
+        {
+            ModelState.AddModelError(nameof(dto.ZdravnikId), "Zdravnik ne obstaja ali ni aktiven.");
+            return ValidationProblem(ModelState);
+        }
+
+        if (termin.Odpovedan)
+            return Conflict("Termin je odpovedan.");
+
+        if (termin.DatumCasDogodka <= DateTime.UtcNow)
+            return Conflict("Termin je že potekel.");
+
+        if (termin.ZdravnikId == novZdravnik.Id)
+            return Conflict("Ta zdravnik že vodi termin.");
+
+        if (!await SmeUpravljatiLokacijo(novZdravnik.Id, termin.LokacijaDarovanjaId))
+            return Conflict("Zdravnik nima dovoljenja za lokacijo termina.");
+
+        if (await _db.Termini.AnyAsync(t => t.Id != id && !t.Odpovedan
+                && t.ZdravnikId == novZdravnik.Id && t.DatumCasDogodka == termin.DatumCasDogodka))
+            return Conflict("Zdravnik ima ob tem času že drug termin.");
+
+        var uporabnikIds = await _db.Darovanja
+            .Where(d => d.TerminId == id && d.Status == StatusiDarovanja.Rezervirano)
+            .Select(d => d.Krvodajalec.UporabnikId)
+            .ToListAsync();
+
+        var imeZdravnika = $"{novZdravnik.Ime} {novZdravnik.Priimek}";
+        var cas = termin.DatumCasDogodka.ToString("d. M. yyyy 'ob' HH:mm", CultureInfo.InvariantCulture);
+        foreach (var uporabnikId in uporabnikIds)
+        {
+            _db.Obvestila.Add(new Obvestilo
+            {
+                UporabnikId = uporabnikId,
+                TerminId = id,
+                PoslanoOb = DateTime.UtcNow,
+                Prebrano = false,
+                Vsebina = $"Zdravnik za vaš termin darovanja {cas} je bil zamenjan. Novi zdravnik: {imeZdravnika}."
+            });
+        }
+
+        termin.ZdravnikId = novZdravnik.Id;
+        await _db.SaveChangesAsync();
+
+        return Ok(new ZamenjavaZdravnikaRezultatDto(termin.Id, novZdravnik.Id, imeZdravnika, uporabnikIds.Count));
+    }
+
     // #16 Naročanje na termin (krvodajalec)
     // POST /api/termini/12/rezervacija
     // prost → 201, zaseden ali že rezerviran → 409, neobstoječ → 404
